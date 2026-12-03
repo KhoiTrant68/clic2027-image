@@ -25,6 +25,9 @@ def main():
     p.add_argument('--qhat', type=Path, default=ROOT / 'results/2026-10-15_new_codecs/qhat_v0.json')
     a = p.parse_args()
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+    # GPU 6 on lab09 is shared with training runs (v1 backup, step D): the half-device guard fails there, so default
+    # to the guard's shared mode (8 GiB allocator cap). Set AEIC_SHARED_SMALL=0 for a dedicated GPU.
+    os.environ.setdefault('AEIC_SHARED_SMALL', '1')
     for sub in ('src', 'experiments/qhat', 'experiments/bakeoff', 'experiments/new_codecs'):
         sys.path.insert(0, str(ROOT / sub))
     from half_vram import install

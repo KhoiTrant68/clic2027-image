@@ -134,3 +134,90 @@ class HyperAnalysis(nn.Module):
 
     def forward(self, y):
         return self.net(y)
+
+
+# ---------------------------------------------------------------- g_s v2 (plans/GC_v2_architecture_2026-11-23.md 4.3)
+class UpHaar(nn.Module):
+    """x2 upsampling by conv -> inverse Haar (ablation of pixel shuffle). The conv predicts 4 sub-bands (LL, LH, HL,
+    HH) per output channel; the fixed orthonormal 2x2 inverse transform places them. Same expressive power as
+    pixel shuffle (a fixed invertible 4-channel mix); any gain would come from optimisation, so it is measured."""
+
+    def __init__(self, cin, cout):
+        super().__init__()
+        self.conv = conv(cin, cout * 4, 3)
+
+    def forward(self, x):
+        ll, lh, hl, hh = self.conv(x).chunk(4, dim=1)
+        x00, x01 = (ll + lh + hl + hh) / 2, (ll - lh + hl - hh) / 2
+        x10, x11 = (ll + lh - hl - hh) / 2, (ll - lh - hl + hh) / 2
+        B, C, H, W = ll.shape
+        s = torch.stack([x00, x01, x10, x11], dim=2).reshape(B, C * 4, H, W)  # per channel: (0,0) (0,1) (1,0) (1,1)
+        return F.pixel_shuffle(s, 2)
+
+
+class WindowAttn(nn.Module):
+    """Pre-norm multi-head self-attention in non-overlapping windows (shifted by half a window when `shift`),
+    zero-initialised output projection (identity at init). Float only: the synthesis need not be bit-exact."""
+
+    def __init__(self, ch, heads=8, window=8, shift=False):
+        super().__init__()
+        self.h, self.w, self.shift = heads, window, shift
+        self.norm = nn.GroupNorm(1, ch)
+        self.qkv = nn.Conv2d(ch, 3 * ch, 1)
+        self.proj = nn.Conv2d(ch, ch, 1)
+        nn.init.zeros_(self.proj.weight)
+        nn.init.zeros_(self.proj.bias)
+
+    def forward(self, x):
+        B, C, H, W = x.shape
+        w = self.w
+        ph, pw = (-H) % w, (-W) % w
+        q = self.qkv(self.norm(x))
+        if ph or pw:
+            q = F.pad(q, (0, pw, 0, ph))
+        if self.shift:
+            q = torch.roll(q, (-(w // 2), -(w // 2)), (2, 3))
+        Hp, Wp = H + ph, W + pw
+        d = C // self.h
+        t = q.reshape(B, 3, self.h, d, Hp // w, w, Wp // w, w).permute(1, 0, 4, 6, 2, 5, 7, 3)
+        t = t.reshape(3, B * (Hp // w) * (Wp // w), self.h, w * w, d)
+        o = F.scaled_dot_product_attention(t[0], t[1], t[2])  # (Bn, h, w*w, d)
+        o = o.reshape(B, Hp // w, Wp // w, self.h, w, w, d).permute(0, 3, 6, 1, 4, 2, 5).reshape(B, C, Hp, Wp)
+        if self.shift:
+            o = torch.roll(o, (w // 2, w // 2), (2, 3))
+        return x + self.proj(o[:, :, :H, :W])
+
+
+class SynthesisV2(nn.Module):
+    """g_s v2: capacity moved to 1/16 and 1/8 (cheap per pixel: a 384-ch block at 1/16 is ~10 kMAC/px), window
+    attention at 1/16, thin fine stages (memory-bound on the L4). Same interface as Synthesis.
+
+    blocks: residual blocks per stage (1/16, 1/8, 1/4, 1/2); attn: window-attention layers interleaved in the 1/16
+    stage; up: "shuffle" | "haar". width scales every stage (chosen by L4 timing, step C)."""
+
+    def __init__(self, M, width, cond_dim, blocks=(6, 4, 2, 2), attn=2, window=8, up="shuffle"):
+        super().__init__()
+        chans = [width * 2, width * 2, width, width // 2, width // 2]
+        Upc = {"shuffle": Up, "haar": UpHaar}[up]
+        self.inp = conv(M + 1, chans[0], 3)
+        self.stages, self.ups = nn.ModuleList(), nn.ModuleList()
+        for i, nb in enumerate(blocks):
+            st = nn.ModuleList([ResBlock(chans[i], cond_dim) for _ in range(nb)])
+            self.stages.append(st)
+            self.ups.append(Upc(chans[i], chans[i + 1]))
+        every = max(1, blocks[0] // max(1, attn)) if attn else 0
+        self.attn = nn.ModuleList([WindowAttn(chans[0], 8, window, shift=bool(j % 2)) for j in range(attn)])
+        self.attn_after = [min(blocks[0], (j + 1) * every) - 1 for j in range(attn)]  # block index in stage 0
+        self.out = conv(chans[-1], 3, 3)
+
+    def forward(self, y, qmap, c):
+        h = self.inp(torch.cat([y, qmap], dim=1))
+        for i, (blocks, up) in enumerate(zip(self.stages, self.ups)):
+            for j, b in enumerate(blocks):
+                h = b(h, c)
+                if i == 0:
+                    for a, at in zip(self.attn, self.attn_after):
+                        if at == j:
+                            h = a(h)
+            h = up(h)
+        return self.out(F.leaky_relu(h, 0.2))

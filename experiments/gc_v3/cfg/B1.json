@@ -1,0 +1,60 @@
+{
+ "data": {
+  "train_dirs": [
+   "/home/jovyan/stepd/data/patches512_div2k",
+   "/home/jovyan/stepd/data/patches512_clic2020"
+  ],
+  "crop": 256,
+  "workers": 6,
+  "valid_dir": "/home/jovyan/stepd/data/valid30"
+ },
+ "train": {
+  "log_every": 500,
+  "eval_every": 20000,
+  "eval_images": 6,
+  "seed": 1
+ },
+ "model": {
+  "e1": true,
+  "e2": true,
+  "slices": [
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32
+  ]
+ },
+ "rate": {
+  "lambdas": [
+   16,
+   8,
+   4,
+   2,
+   1,
+   0.5,
+   0.25,
+   0.12
+  ]
+ },
+ "stages": {
+  "rd": {
+   "steps": 200000,
+   "batch": 16
+  },
+  "gan": {
+   "steps": 100000,
+   "batch": 16
+  },
+  "rate": {
+   "steps": 30000,
+   "batch": 16
+  }
+ },
+ "_comment": "GC v3 base rd: D7 entropy (E1/E2, 10x32 slices, no CCA), g_s v1. plans/GC_v3_decoder_long_train_2026-12-01.md P0.4"
+}

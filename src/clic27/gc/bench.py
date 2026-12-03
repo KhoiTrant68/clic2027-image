@@ -1,7 +1,7 @@
 """Decoder speed / memory benchmark (run it on the target GPU, ideally an L4 inside the devkit-like container).
 
     python -m clic27.gc.bench --decoder RUN/package/decoder --bs RUN/encode/bpp-0.075/bs.zip [--repeat 2]
-        [--synth-dtype fp16|bf16|fp32] [--ent-device cuda|cpu] [--exact f32|f64]
+        [--synth-dtype fp16|bf16|fp32] [--ent-device cuda|cpu] [--exact i8|f32|f64]
 
 Prints per-image entropy / synthesis time, the whole-set estimate for CLIC (30 images), peak VRAM, and writes
 bench.json next to bs.zip. The first pass is a warm-up (CUDA context, kernels) and is reported separately.
@@ -23,7 +23,7 @@ def main(argv=None):
     ap.add_argument("--repeat", type=int, default=2)
     ap.add_argument("--synth-dtype", default=None)
     ap.add_argument("--ent-device", default=None)
-    ap.add_argument("--exact", default="f32", choices=["f32", "f64"])
+    ap.add_argument("--exact", default="i8", choices=["i8", "f32", "f64"])
     ap.add_argument("--device", default="cuda")
     a = ap.parse_args(argv)
     dec = Path(a.decoder)

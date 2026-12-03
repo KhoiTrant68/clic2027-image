@@ -1,0 +1,8 @@
+# Python 3.12, CUDA 12.x driver. Install torch first:
+#   pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+lpips==0.1.4
+piq==0.8.0
+numpy==1.26.4
+pillow
+scipy
+tqdm

@@ -113,11 +113,14 @@ class ScaleMeanHead(nn.Module):
         return sigma, mu
 
     @torch.no_grad()
-    def coding_params(self, acc_int: torch.Tensor):
-        """acc_int: integer accumulator (float64). Returns (scale index int64, mu_int int64)."""
+    def coding_params(self, acc_int: torch.Tensor, keep_device: bool = False):
+        """acc_int: integer accumulator (float64). Returns (scale index int64, mu_int int64), on the CPU unless
+        keep_device."""
         a_s, a_m = acc_int.chunk(2, dim=1)
         idx = torch.bucketize(a_s, self.thr.to(a_s.device).to(torch.float64), right=True)
         mu_int = torch.floor(a_m / 2 ** (self.acc_frac - self.mu_frac))
+        if keep_device:
+            return idx.long(), mu_int.long()
         return idx.long().cpu(), mu_int.long().cpu()
 
 
