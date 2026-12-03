@@ -17,6 +17,7 @@ Stages (default: all except prefetch, in this order; each one resumes / skips fi
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import signal
@@ -265,29 +266,77 @@ def st_encode(cfg, work, a):
         budget = bpp * total_px / 8 - 22  # minus the zip end-of-central-directory record
         allowed = set(A["levels"][str(bpp)])
         cl = [[c for c in cands[n] if c.level in allowed and c.beta in betas] for n in names]
-        safety = A["safety"]
-        for attempt in range(8):
-            picks = AL.knapsack(cl, budget * safety, [zip_overhead(n) + 24 for n in names], units=6000)
-            feasible = picks is not None
-            if not feasible:
-                picks = [int(np.argmin([c.est_bytes for c in cs])) for cs in cl]
-            streams = {}
-            for n, cs, j in zip(names, cl, picks):
-                c = cs[j]
+        ovh = [zip_overhead(n) for n in names]  # exact stored-zip framing per file (+22 B EOCD already in budget)
+        target = budget * (1 - A["fill_margin"])  # bs.zip must end at or below this (real bytes, not estimates)
+        coded = {}  # (image idx, cand idx) -> real stream; streams are deterministic, re-used across iterations
+
+        def code(i, j):
+            if (i, j) not in coded:
+                n, c = names[i], cl[i][j]
                 x = torch.from_numpy(imgs[n]).permute(2, 0, 1)[None].float().div(255).to(dev)
                 y_s = None
                 if A["refine_steps"]:
                     xp, _ = pad64(x)
                     y_s = AL.refine_latent(model, xp, c.level, c.beta, c.cells, A["refine_steps"], 1e-2,
                                            lam=cfg["rate"]["lambda_lo"])
-                streams[n] = codec.compress(model, x, c.level, c.beta, torch.from_numpy(c.cells)[None, None],
-                                            ent_dev=ent, y_s=y_s)
-            size = write_bs_zip(streams, out / "bs.zip")
-            print(f"[encode] {bpp} bpp attempt {attempt}: bs.zip {size} B = {8 * size / total_px:.5f} bpp "
-                  f"(budget {bpp}, feasible {feasible}, safety {safety:.4f})", flush=True)
-            if 8 * size / total_px <= bpp or not feasible:
+                coded[(i, j)] = codec.compress(model, x, c.level, c.beta, torch.from_numpy(c.cells)[None, None],
+                                               ent_dev=ent, y_s=y_s)
+            return coded[(i, j)]
+
+        def calibrated():
+            """est_bytes -> expected real bytes: exact for coded candidates, else est x real/est ratio of the coded
+            candidates of the same image (same level if any), else the corpus ratio (1 before anything is coded)."""
+            tot_r = sum(len(v) for v in coded.values())
+            tot_e = sum(cl[i][j].est_bytes for i, j in coded)
+            g = tot_r / tot_e if coded else 1.0
+            out = []
+            for i, cs in enumerate(cl):
+                mine = [(j, len(v)) for (ii, j), v in coded.items() if ii == i]
+                row = []
+                for j, c in enumerate(cs):
+                    if (i, j) in coded:
+                        b = len(coded[(i, j)])
+                    else:
+                        same = [(r, cs[k].est_bytes) for k, r in mine if cs[k].level == c.level] or \
+                               [(r, cs[k].est_bytes) for k, r in mine]
+                        b = c.est_bytes * (sum(r for r, _ in same) / sum(e for _, e in same) if same else g)
+                    row.append(dataclasses.replace(c, est_bytes=b))
+                out.append(row)
+            return out
+
+        best, tgt, feasible = None, target * A["safety"], True
+        for attempt in range(A["fill_iters"]):
+            picks = AL.knapsack(calibrated(), tgt, ovh, units=A["knap_units"])
+            if picks is None:
+                if attempt == 0:
+                    feasible = False
+                    picks = [int(np.argmin([c.est_bytes for c in cs])) for cs in cl]
+                    best = (picks, 0.0)
+                    break
+                tgt = target if tgt < target else tgt * 0.995
+                continue
+            size = sum(len(code(i, j)) + ovh[i] for i, j in enumerate(picks)) + 22  # == write_bs_zip size
+            obj = sum(cl[i][j].obj for i, j in enumerate(picks))
+            ok = size <= target
+            print(f"[encode] {bpp} bpp fill {attempt}: knapsack target {tgt:.0f} -> bs.zip {size} B = "
+                  f"{8 * size / total_px:.5f} bpp (cap {target:.0f} B, fits {ok}, objective {obj:.4f}, "
+                  f"coded {len(coded)})", flush=True)
+            if ok and (best is None or obj < best[1]):
+                best = (picks, obj)
+            if ok and target - size <= A["fill_tol"] * budget:
                 break
-            safety *= 0.995
+            # Round 0 ran on raw estimates (they overshoot real bytes by 3-11 %); from round 1 on, estimates are
+            # calibrated, so restart at the cap and then only correct the remaining miss.
+            tgt = target if attempt == 0 else tgt + (target - size)
+        if best is None:  # nothing fitted: cheapest candidate per image (flagged as infeasible below)
+            feasible = False
+            best = ([int(np.argmin([c.est_bytes for c in cs])) for cs in cl], 0.0)
+        picks = best[0]
+        streams = {n: code(i, j) for i, (n, j) in enumerate(zip(names, picks))}
+        size = write_bs_zip(streams, out / "bs.zip")
+        print(f"[encode] {bpp} bpp final: bs.zip {size} B = {8 * size / total_px:.5f} bpp (budget {bpp}, "
+              f"{100 * size / (budget + 22):.2f}% of budget bytes, feasible {feasible})", flush=True)
+        assert not feasible or 8 * size / total_px <= bpp, "bs.zip over budget"
         chosen = [dict(image=n, level=cs[j].level, beta=cs[j].beta, iter=cs[j].meta.get("iter"),
                        est_bytes=cs[j].est_bytes, bytes=len(streams[n]), obj=cs[j].obj,
                        cells_nonzero=int(np.count_nonzero(cs[j].cells)))

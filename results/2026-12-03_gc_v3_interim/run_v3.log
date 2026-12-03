@@ -1,0 +1,35 @@
+configs: B1 B2 G0 G1 G2 G3 G4 G5
+2, NVIDIA A30, 24165 MiB, 24576 MiB
+3, NVIDIA A30, 24165 MiB, 24576 MiB
+torch 2.6.0+cu124 NVIDIA A30
+[v3] B1 rd start gpu2 Tue Dec  1 15:52:50 UTC 2026
+[v3] B2 rd start gpu3 Tue Dec  1 15:52:50 UTC 2026
+--- restart after container stop Wed Dec  2 14:51:17 UTC 2026
+configs: B1 B2 G0 G1 G2 G3 G4 G5
+2, NVIDIA A30, 24165 MiB, 24576 MiB
+3, NVIDIA A30, 24165 MiB, 24576 MiB
+torch 2.6.0+cu124 NVIDIA A30
+[v3] B1 rd start gpu2 Wed Dec  2 14:51:23 UTC 2026
+[v3] B2 rd start gpu3 Wed Dec  2 14:51:23 UTC 2026
+[v3] B1 rd done Wed Dec  2 16:06:21 UTC 2026
+[v3] B1 measure start gpu2 Wed Dec  2 16:06:21 UTC 2026
+[v3] G0 gan start gpu2 Wed Dec  2 16:06:24 UTC 2026
+[v3] G2 gan start gpu3 Wed Dec  2 16:06:24 UTC 2026
+[v3] G3 gan start gpu2 Wed Dec  2 16:10:24 UTC 2026
+[v3] G4 gan start gpu3 Wed Dec  2 16:10:24 UTC 2026
+[v3] B1 measure done Wed Dec  2 16:37:57 UTC 2026
+[v3] G5 gan start gpu2 Wed Dec  2 16:38:24 UTC 2026
+[v3] B2 rd done Wed Dec  2 19:45:43 UTC 2026
+[v3] B2 measure start gpu3 Wed Dec  2 19:45:43 UTC 2026
+[v3] B2 measure done Wed Dec  2 20:20:00 UTC 2026
+[v3] G1 gan start gpu3 Wed Dec  2 20:20:25 UTC 2026
+[v3] G2 gan done Thu Dec  3 10:34:58 UTC 2026
+[v3] G2 rate start gpu3 Thu Dec  3 10:34:58 UTC 2026
+[v3] G0 gan done Thu Dec  3 10:37:33 UTC 2026
+[v3] G0 rate start gpu2 Thu Dec  3 10:37:33 UTC 2026
+[v3] G3 gan done Thu Dec  3 10:47:42 UTC 2026
+[v3] G3 rate start gpu2 Thu Dec  3 10:47:42 UTC 2026
+[v3] G5 gan done Thu Dec  3 11:14:44 UTC 2026
+[v3] G5 rate start gpu2 Thu Dec  3 11:14:44 UTC 2026
+[v3] G4 gan done Thu Dec  3 12:15:57 UTC 2026
+[v3] G4 rate start gpu3 Thu Dec  3 12:15:57 UTC 2026

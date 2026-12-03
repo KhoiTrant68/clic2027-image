@@ -23,7 +23,23 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-EXACT_MODE = {"f32": False}  # set by exact_f32_context()
+EXACT_MODE = {"f32": False, "i8": False}  # set by exact_f32_context() / exact_i8_context()
+I8_IN_BITS = 16  # every forward_int input is < 2**16 in magnitude (a_bits = 16 activations, |y_int| <= 2047 * 16,
+                 # |z| <= 2**15): three signed 7-bit chunks cover it
+
+
+@contextmanager
+def exact_i8_context(enabled: bool = True):
+    """Run forward_int on CUDA with int8 GEMMs (torch._int_mm, int32 accumulation) for full convs and float64
+    shift-and-add for depthwise convs. Every step is exact integer arithmetic, so the result equals the float64
+    path, and nothing depends on global cuDNN / TF32 flags: the synthesis may run concurrently with cuDNN on
+    (engine B, plans/GC_v2_architecture_2026-11-23.md 4.5). CPU tensors keep the float64 path."""
+    old = EXACT_MODE["i8"]
+    EXACT_MODE["i8"] = enabled
+    try:
+        yield
+    finally:
+        EXACT_MODE["i8"] = old
 
 
 @contextmanager
@@ -104,11 +120,70 @@ class QConv2d(nn.Conv2d):
             acc = part if acc is None else acc + part
         return acc
 
+    def _i8_ok(self, x_int: torch.Tensor) -> bool:
+        if not (EXACT_MODE["i8"] and x_int.is_cuda and self.stride == (1, 1)):
+            return False
+        return self.groups == 1 or self.groups == self.in_channels == self.out_channels
+
+    def _w8(self, dev):
+        """(K8, N8) int8 GEMM weight (zero-padded to multiples of 8), cached per device and weight version."""
+        key = (str(dev), self.weight._version, self.weight.data_ptr())
+        if getattr(self, "_w8_key", None) != key:
+            cout = self.out_channels
+            wq = self._wq().reshape(cout, -1).t()  # (Cin*kh*kw, Cout), cross-correlation order = unfold order
+            K, k8, n8 = wq.shape[0], -(-wq.shape[0] // 8) * 8, -(-cout // 8) * 8
+            w8 = torch.zeros(n8, k8, dtype=torch.int8, device=dev)  # stored (N, K) row-major: cuBLASLt wants
+            w8[:cout, :K] = wq.t().to(dev).to(torch.int8)           # the second int8 operand column-major
+            torch.cuda.current_stream(w8.device).synchronize()      # ready before another thread's stream reads it
+            self._w8_cache, self._w8_key = w8.t(), key
+        return self._w8_cache
+
+    def _conv_exact_i8(self, x_int: torch.Tensor) -> torch.Tensor:
+        dev = x_int.device
+        B, cin, H, W = x_int.shape
+        kh, kw = self.kernel_size
+        ph, pw = self.padding
+        if self.groups != 1:  # depthwise: float64 shift-and-add (exact: |w x| sums stay far below 2**53)
+            w = self._wq().to(dev, torch.float64)
+            xp = F.pad(x_int, (pw, pw, ph, ph))
+            acc = torch.zeros(B, cin, H, W, dtype=torch.float64, device=dev)
+            for dy in range(kh):
+                for dx in range(kw):
+                    acc += w[:, 0, dy, dx].view(1, -1, 1, 1) * xp[:, :, dy:dy + H, dx:dx + W]
+            return acc
+        if B * H * W * 3 <= 16:  # too small for _int_mm (m > 16): float64 GEMM, exact and flag-independent too
+            A = F.unfold(x_int, (kh, kw), padding=(ph, pw))  # (B, K, HW)
+            w = self._wq().reshape(self.out_channels, -1).to(dev, torch.float64)
+            return torch.matmul(w, A).reshape(B, self.out_channels, H, W)
+        n = -(-I8_IN_BITS // 7)
+        sign, mag = torch.sign(x_int), x_int.abs()
+        X = torch.stack([torch.remainder(torch.floor(mag / 2 ** (7 * i)), 128) * sign for i in range(n)], 0)
+        X = X.reshape(n * B, cin, H, W)
+        if kh == kw == 1:
+            A = X.permute(0, 2, 3, 1).reshape(n * B * H * W, cin)
+        else:  # im2col in fp16: chunk values are integers in [-127, 127], exact in fp16
+            A = F.unfold(X.half(), (kh, kw), padding=(ph, pw)).transpose(1, 2).reshape(n * B * H * W, cin * kh * kw)
+        w8 = self._w8(dev)
+        m = A.shape[0]
+        A8 = torch.zeros(-(-m // 8) * 8, w8.shape[0], dtype=torch.int8, device=dev)
+        A8[:m, :A.shape[1]] = A.to(torch.int8)
+        R = torch._int_mm(A8, w8)[:m, :self.out_channels].double().reshape(n, B, H, W, self.out_channels)
+        acc = R[0]
+        for i in range(1, n):
+            acc = acc + R[i] * 2 ** (7 * i)
+        return acc.permute(0, 3, 1, 2)
+
     @torch.no_grad()
     def forward_int(self, x_int: torch.Tensor, cond=None) -> torch.Tensor:  # float64 tensors holding integers
         dev = x_int.device
-        w = self._wq().to(torch.float64).to(dev)
         b = torch.round(self._bias(cond, x_int.shape[0]).double() * 2 ** self.acc_frac).to(dev)
+        if self._i8_ok(x_int):
+            acc = self._conv_exact_i8(x_int.to(torch.float64)) + b[:, :, None, None]
+            if self.act is None:
+                return acc
+            shift = self.acc_frac - self.out_frac
+            return torch.clamp(torch.floor(F.relu(acc) / 2 ** shift), 0, 2 ** self.a_bits - 1)
+        w = self._wq().to(torch.float64).to(dev)
         if EXACT_MODE["f32"]:
             acc = self._conv_exact_f32(x_int.to(torch.float64), w) + b[:, :, None, None]
         else:

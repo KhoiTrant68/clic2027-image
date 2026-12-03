@@ -264,16 +264,23 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
         B, _, Hc, Wc = x.shape
         level = torch.tensor([random.choice(levels) for _ in range(B)], device=dev)
         beta = (torch.rand(B, device=dev) * Lw["beta_max"]) if disc is not None else torch.zeros(B, device=dev)
+        if disc is not None and Lw.get("beta_one_prob", 0) > 0:  # submissions decode at beta = beta_max: train there more often
+            beta = torch.where(torch.rand(B, device=dev) < Lw["beta_one_prob"], torch.full_like(beta, Lw["beta_max"]), beta)
         cells = random_cells(B, -(-Hc // qb), -(-Wc // qb), Rq).to(dev)
         lr_scale = 0.1 if step > 0.9 * steps else 1.0
         for g in opt.param_groups:
             g["lr"] = st["lr"] * lr_scale
 
+        if getattr(unwrap(model), "k_cca", 0) > 0:  # CCA: ramp the reversed gradient in over cca_warmup steps
+            unwrap(model).cca_ramp = min(1.0, step / max(1, T.get("cca_warmup", 5000)))
         with actx():
             o = model(x, level, beta, cells)
         xh = o["x_hat"].float()
         bpp = o["bits"] / (Hc * Wc)
-        lam = rate_lambda(bpp.detach(), level, R["targets"], R["lambda_hi"], R["lambda_lo"])
+        if R.get("lambdas"):  # fixed rate weight per level (step D): no collapse of levels whose target is unreachable
+            lam = torch.tensor(R["lambdas"], device=dev, dtype=bpp.dtype)[level]
+        else:
+            lam = rate_lambda(bpp.detach(), level, R["targets"], R["lambda_hi"], R["lambda_lo"])
         dist_t = Lw["k_mse"] * ((xh - x) ** 2).flatten(1).mean(1)
         parts = dict(mse=float(((xh - x) ** 2).mean()))
         if lp is not None:
@@ -289,6 +296,10 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
             dist_t = dist_t + Lw["k_reward"] * v
             parts["reward"] = float(v.mean())
         loss = (lam * bpp).mean() + dist_t.mean()
+        if "bits_cca" in o:  # CCA aux rate: minimised by the aux nets, reversed (x k_cca) into the latents
+            v = o["bits_cca"] / (Hc * Wc)
+            loss = loss + (lam * v).mean()
+            parts["cca"] = float(v.mean())
         if disc is not None:
             d0 = unwrap(disc)  # no DDP hooks for the generator pass; D params frozen here
             d0.requires_grad_(False)

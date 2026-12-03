@@ -25,7 +25,7 @@ from clic27.entropy.intnet import IntSequential, QConv2d, Up2, check_exact_range
 from clic27.entropy import tables
 from clic27.entropy.models import GaussianConditional, ScaleMeanHead, gaussian_bits
 
-from .layers import Analysis, CondEmbed, HyperAnalysis, Synthesis
+from .layers import Analysis, CondEmbed, HyperAnalysis, Synthesis, SynthesisV2
 
 FRAC = 4            # fixed-point fractional bits of every integer-net input (hyper features, y_hat_s, k)
 Y_CLAMP = 2047.0    # |y_hat_s| fed to context nets is clamped (bounds the integer accumulators)
@@ -50,6 +50,45 @@ def ctx_net(cin, cout, hidden, n_cond):
         QConv2d(hidden, hidden, 1, **q),
         QConv2d(hidden, 2 * cout, 1, in_frac=FRAC, act=None, n_cond=n_cond),
     )
+
+
+class FConv2d(QConv2d):
+    """QConv2d without any quantisation (float mu path of the split entropy model; keeps the per-level bias).
+    It never decides a CDF, so it may run in float on any device."""
+
+    def forward(self, x, cond=None):
+        y = F.conv2d(x, self.weight, None, self.stride, self.padding, 1, self.groups)
+        y = y + self._bias(cond, x.shape[0])[:, :, None, None]
+        return y if self.act is None else F.relu(y)
+
+    forward_int = None  # not an integer layer
+
+
+def deep_net(cin, cout, n_cond, wm=1.0, n_out=2, float_=False):
+    """E2 (plans/GC_v2_architecture_2026-11-23.md 4.2): 1x1 (256) -> depthwise 3x3 -> 1x1 (192) -> 1x1 (128) -> 1x1
+    accumulator; widths scaled by wm. n_out = 2: (scale, mean) accumulators; 1: one of them (split path)."""
+    Conv = FConv2d if float_ else QConv2d
+    q = dict(in_frac=FRAC, out_frac=FRAC, n_cond=n_cond)
+    w1, w2, w3 = (max(8, int(round(w * wm / 8)) * 8) for w in (256, 192, 128))
+    return IntSequential(Conv(cin, w1, 1, **q), Conv(w1, w1, 3, groups=w1, **q), Conv(w1, w2, 1, **q),
+                         Conv(w2, w3, 1, **q), Conv(w3, n_out * cout, 1, in_frac=FRAC, act=None, n_cond=n_cond))
+
+
+class _GradScale(torch.autograd.Function):
+    """Identity forward; backward multiplies the gradient by `s` (s < 0: gradient reversal)."""
+
+    @staticmethod
+    def forward(ctx, x, s):
+        ctx.s = s
+        return x.view_as(x)
+
+    @staticmethod
+    def backward(ctx, g):
+        return g * ctx.s, None
+
+
+def grad_scale(x, s: float):
+    return _GradScale.apply(x, s)
 
 
 class ZPrior(nn.Module):
@@ -87,7 +126,11 @@ class GCodec(nn.Module):
         self.qmap_block, self.qmap_range, self.beta_levels = m["qmap_block"], m["qmap_range"], m["beta_levels"]
         self.cond = CondEmbed(L, COND_DIM)
         self.g_a = Analysis(N, M, m["ga_blocks"], COND_DIM)
-        self.g_s = Synthesis(M, m["gs_width"], m["gs_blocks"], COND_DIM)
+        if int(m.get("gs_version", 1)) == 2:  # plans/GC_v2_architecture_2026-11-23.md 4.3
+            self.g_s = SynthesisV2(M, m["gs_width"], COND_DIM, tuple(m.get("gs2_blocks", (6, 4, 2, 2))),
+                                   int(m.get("gs2_attn", 2)), int(m.get("gs2_window", 8)), m.get("gs2_up", "shuffle"))
+        else:
+            self.g_s = Synthesis(M, m["gs_width"], m["gs_blocks"], COND_DIM)
         self.h_a = HyperAnalysis(M, Z)
         H = m["hyper_hidden"]
         self.h_s = IntSequential(
@@ -97,21 +140,78 @@ class GCodec(nn.Module):
         )
         self.prior = ZPrior(Z)
         self.gauss = GaussianConditional()
-        self.ctx_a, self.ctx_n = nn.ModuleList(), nn.ModuleList()
-        prev = 0
-        for c in self.slices:
-            self.ctx_a.append(ctx_net(H + prev + 1, c, m["ctx_hidden"], L))
-            self.ctx_n.append(ctx_net(H + prev + c + 1, c, m["ctx_hidden"], L))
-            prev += c
+        # GC v2 entropy options (plans/GC_v2_architecture_2026-11-23.md 4.2; all off = GC v1, same state_dict keys)
+        self.e1, self.e2 = bool(m.get("e1", False)), bool(m.get("e2", False))
+        self.split = m.get("split") or None          # None | "q" (sigma sees residual symbols) | "hyper" (one-shot)
+        self.k_cca = float(m.get("cca", 0.0))       # >0: auxiliary CCA nets (training only)
+        assert self.split in (None, "q", "hyper")
+        wm, Lc = float(m.get("wm", 1.0 if not self.split else 0.7)), int(m.get("loc", 2 if not self.split else 1))
+        if self.split:
+            assert self.e1 and self.e2, "the split path is defined on top of E1 + E2 (step A variant Sq / Sh)"
+            self._init_split(H, L, wm, Lc)
+        else:
+            self.ctx_a, self.ctx_n, self.loc = nn.ModuleList(), nn.ModuleList(), nn.ModuleList()
+            prev = 0
+            for c in self.slices:
+                lc = Lc * c if self.e1 else c
+                if self.e2:
+                    self.ctx_a.append(deep_net(H + prev + 1, c, L, wm))
+                    self.ctx_n.append(deep_net(H + prev + lc + 1, c, L, wm))
+                else:
+                    self.ctx_a.append(ctx_net(H + prev + 1, c, m["ctx_hidden"], L))
+                    self.ctx_n.append(ctx_net(H + prev + lc + 1, c, m["ctx_hidden"], L))
+                if self.e1:  # E1: full 5x5 integer conv on the decoded anchors of the slice
+                    self.loc.append(QConv2d(c, lc, 5, in_frac=FRAC, out_frac=FRAC, n_cond=L))
+                prev += c
+        if self.k_cca > 0:  # CCA (arXiv 2410.04847): aux model p(y_k | hyper, y_<k-1), training only
+            self.cca_aux = nn.ModuleList()
+            prev = 0
+            for k, c in enumerate(self.slices):
+                if k:
+                    self.cca_aux.append(deep_net(H + prev - self.slices[k - 1] + 1, c, L, 0.5, 2, float_=True))
+                prev += c
         self.head = ScaleMeanHead(acc_frac=7 + FRAC, mu_frac=FRAC)
         # gain units: level 0 = coarsest quantisation (lowest rate)
         self.log_gain = nn.Parameter(torch.linspace(math.log(0.3), math.log(2.5), L).view(L, 1).repeat(1, M))
+
+    def _init_split(self, H, L, wm, Lc):
+        """Split path (step A variant Sq / Sh). sigma: integer nets whose inputs are exact integers only (hyper
+        features, residual symbols q of the previous slices and of the anchors, quality map) -> CDF index. mu: float
+        nets on the reconstructions y_hat (never decide a CDF). The coded symbol is q = round(y_s - mu)."""
+        sq = self.split == "q"
+        self.sa, self.sn, self.sloc = nn.ModuleList(), nn.ModuleList(), nn.ModuleList()
+        self.mua, self.mun, self.mloc = nn.ModuleList(), nn.ModuleList(), nn.ModuleList()
+        prev = 0
+        for c in self.slices:
+            self.sa.append(deep_net(H + (prev if sq else 0) + 1, c, L, wm, 1))
+            if sq:
+                self.sn.append(deep_net(H + prev + Lc * c + 1, c, L, wm, 1))
+                self.sloc.append(QConv2d(c, Lc * c, 5, in_frac=FRAC, out_frac=FRAC, n_cond=L))
+            self.mua.append(deep_net(H + prev + 1, c, L, wm, 1, float_=True))
+            self.mun.append(deep_net(H + prev + Lc * c + 1, c, L, wm, 1, float_=True))
+            self.mloc.append(FConv2d(c, Lc * c, 5, in_frac=FRAC, out_frac=FRAC, n_cond=L))
+            prev += c
+
+    def int_nets(self):
+        """Every integer net that decides a CDF (for range checks)."""
+        if self.split:
+            return list(self.sa) + list(self.sn) + list(self.sloc)
+        return list(self.ctx_a) + list(self.ctx_n) + list(self.loc)
+
+    def sigma_index(self, acc_int):
+        """Split path: integer sigma accumulator (float64) -> scale-table index (int64, same device)."""
+        return torch.bucketize(acc_int.contiguous(), self.head.thr.to(acc_int.device).to(torch.float64), right=True)
+
+    def _sigma(self, acc):
+        return self.head(torch.cat([acc, torch.zeros_like(acc)], 1))[0]
 
     # ------------------------------------------------------------------ helpers
     def check_ranges(self):
         """Assert every integer accumulator stays < 2**53 (exactness of the float64 trick)."""
         check_exact_range(self.h_s, Z_CLAMP)
-        for net in list(self.ctx_a) + list(self.ctx_n):
+        for net in self.int_nets():
+            if isinstance(net, QConv2d):
+                net = IntSequential(net)
             check_exact_range(net, 2.0 ** 16)  # hyper features < 2**16 (a_bits), |y_int| <= 2047 * 16
 
     def qmap_latent(self, cells: torch.Tensor, hl: int, wl: int) -> torch.Tensor:
@@ -149,11 +249,85 @@ class GCodec(nn.Module):
             z = self.h_a(y_s)
             z_hat, bits_z = self.prior(z, noise)
             hyp = self.h_s(torch.clamp(z_hat, -Z_CLAMP, Z_CLAMP), level)
-            y_hat_s, bits_y = self._slices(y_s, hyp, qlat, level, noise)
+            slices = self._slices_split if self.split else self._slices
+            y_hat_s, bits_y = slices(y_s, hyp, qlat, level, noise)
             y_hat = y_hat_s / g
+            bits_cca = self._cca_bits(y_s, y_hat_s, hyp, qlat, level, bits_y) \
+                if (self.k_cca > 0 and self.training) else None
         x_hat = self.g_s(y_hat, qlat / 4, c_dec)
         bits = bits_y.flatten(1).sum(1) + bits_z.flatten(1).sum(1)
-        return dict(x_hat=(x_hat + 1) / 2, bits=bits, y_hat=y_hat, y_s=y_s, bits_map=bits_y.sum(1, keepdim=True))
+        out = dict(x_hat=(x_hat + 1) / 2, bits=bits, y_hat=y_hat, y_s=y_s, bits_map=bits_y.sum(1, keepdim=True))
+        if bits_cca is not None:
+            out["bits_cca"] = bits_cca
+        return out
+
+    CCA_CAP = 0.5   # bits per element above the major model that the encoder can gain on the aux model
+    cca_ramp = 1.0  # set by the trainer: k_cca is ramped from 0 so the auxiliary nets learn before the encoder reacts
+
+    def _cca_bits(self, y_s, y_hat_s, hyp, qlat, level, bits_main):
+        """CCA loss term (arXiv 2410.04847, eq. 7-8), as bits per item (B,). Auxiliary nets predict slice k from the
+        hyper features and slices < k-1 only. Their own parameters minimise these bits (a good auxiliary predictor);
+        the gradient into the latents is reversed and scaled by k_cca * cca_ramp, so the encoder is pushed to make
+        slice k hard to predict without slice k-1, i.e. to move information into the earlier slices (the major
+        model's rate is already in the loss). The trainer adds bits_cca with the rate weight.
+
+        Stabiliser (not in the paper): per element the auxiliary bits are capped at the major model's bits + CCA_CAP
+        (gradient-free above the cap). A Gaussian with a miscalibrated sigma has unbounded bits, and without the
+        cap the encoder blew the latents up (bpp 0.4 -> 18 in 100 steps of a smoke run)."""
+        starts = [0]
+        for c in self.slices:
+            starts.append(starts[-1] + c)
+        total = 0
+        s = -self.k_cca * float(self.cca_ramp)
+        for k in range(1, len(self.slices)):
+            ctx = grad_scale(torch.clamp(y_hat_s[:, :starts[k - 1]], -Y_CLAMP, Y_CLAMP), s)
+            yk = grad_scale(y_s[:, starts[k]:starts[k + 1]], s)
+            acc = self.cca_aux[k - 1](torch.cat([hyp, ctx, qlat], 1), level)
+            a_s, mu = acc.chunk(2, dim=1)
+            sigma = self.head.s0 + F.softplus(a_s)
+            yt = yk + torch.empty_like(yk).uniform_(-0.5, 0.5)
+            b = torch.minimum(gaussian_bits(yt, sigma, mu), bits_main[:, starts[k]:starts[k + 1]].detach() + self.CCA_CAP)
+            total = total + b.flatten(1).sum(1)
+        return total
+
+    def _slices_split(self, y_s, hyp, qlat, level, noise):
+        """Training forward of the split path (same computation as experiments/gc_entropy/rate_only.py, plus the
+        quality-map input and per-level biases of GC)."""
+        B, _, h, w = y_s.shape
+        ma = checkerboard(h, w, y_s.device)
+        mn = 1 - ma
+        Yp, Qp, outs, bits = [], [], [], []
+        start = 0
+        for k, c in enumerate(self.slices):
+            yk = y_s[:, start:start + c]
+            start += c
+            PY = [torch.cat(Yp, 1)] if Yp else []
+            PQ = [torch.cat(Qp, 1)] if Qp else []
+            mu_a = self.mua[k](torch.cat([hyp, *PY, qlat], 1), level)
+            if self.split == "hyper":
+                sig_a = sig_n = self._sigma(self.sa[k](torch.cat([hyp, qlat], 1), level))
+            else:
+                sig_a = self._sigma(self.sa[k](torch.cat([hyp, *PQ, qlat], 1), level))
+            qa = ste(torch.round(yk - mu_a), yk - mu_a)
+            ya = qa + mu_a
+            ctx_y = torch.clamp(ya * ma, -Y_CLAMP, Y_CLAMP)
+            mu_n = self.mun[k](torch.cat([hyp, *PY, self.mloc[k](ctx_y, level), qlat], 1), level)
+            if self.split == "q":
+                ctx_q = torch.clamp(qa * ma, -Y_CLAMP, Y_CLAMP)
+                sig_n = self._sigma(self.sn[k](torch.cat([hyp, *PQ, self.sloc[k](ctx_q, level), qlat], 1), level))
+            qn = ste(torch.round(yk - mu_n), yk - mu_n)
+            yn = qn + mu_n
+            if noise:
+                yt = yk + torch.empty_like(yk).uniform_(-0.5, 0.5)
+                b = gaussian_bits(yt, sig_a, mu_a) * ma + gaussian_bits(yt, sig_n, mu_n) * mn
+            else:
+                b = gaussian_bits(ya, sig_a, mu_a) * ma + gaussian_bits(yn, sig_n, mu_n) * mn
+            bits.append(b)
+            yk_hat = ya * ma + yn * mn
+            outs.append(yk_hat)
+            Yp.append(torch.clamp(yk_hat, -Y_CLAMP, Y_CLAMP))
+            Qp.append(torch.clamp(qa * ma + qn * mn, -Y_CLAMP, Y_CLAMP))
+        return torch.cat(outs, 1), torch.cat(bits, 1)
 
     def _slices(self, y_s, hyp, qlat, level, noise):
         B, _, h, w = y_s.shape
@@ -168,6 +342,8 @@ class GCodec(nn.Module):
             ya = ste(torch.round(yk - mu_a) + mu_a, yk)
             anchors = ya * ma
             ctx = torch.clamp(anchors, -Y_CLAMP, Y_CLAMP)
+            if self.e1:
+                ctx = self.loc[k](ctx, level)
             sig_n, mu_n = self.head(self.ctx_n[k](torch.cat([hyp, *prev, ctx, qlat], 1), level))
             yn = ste(torch.round(yk - mu_n) + mu_n, yk)
             yk_hat = anchors + yn * mn

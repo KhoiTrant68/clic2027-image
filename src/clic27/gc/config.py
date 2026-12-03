@@ -23,6 +23,16 @@ DEFAULTS = {
         "qmap_block": 128,         # pixels per quality-map cell (multiple of 16)
         "qmap_range": 4,           # cell value k in [-R, R]: latent gain x 2**(k/4)
         "beta_levels": 16,         # realism beta transmitted as an integer in [0, beta_levels - 1]
+        # ---- GC v2 options (plans/GC_v2_architecture_2026-11-23.md); defaults = GC v1
+        "e1": False,               # E1: 5x5 integer context on the decoded anchors of each slice
+        "e2": False,               # E2: deeper parameter nets (256 -> 192 -> 128)
+        "split": None,             # None | "q": sigma (integer) on residual symbols, mu (float) on y_hat | "hyper"
+        "cca": 0.0,                # CCA loss weight (auxiliary nets, training only); 0 = off
+        "gs_version": 1,           # 2: SynthesisV2 (capacity at 1/16 and 1/8, window attention)
+        "gs2_blocks": [6, 4, 2, 2],
+        "gs2_attn": 2,
+        "gs2_window": 8,
+        "gs2_up": "shuffle",       # shuffle | haar
     },
     "data": {
         "train_dirs": [],          # folders of training images (recursive)
@@ -39,6 +49,7 @@ DEFAULTS = {
         "targets": [0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.45],
         "lambda_hi": 8.0,
         "lambda_lo": 0.5,
+        "lambdas": None,           # if set: fixed lambda_rate per level instead of the hi/lo target control
     },
     "loss": {
         "k_mse": 0.075 * 2 ** -5 * 255 ** 2,  # HiFiC k_M on [0,1] images
@@ -47,6 +58,7 @@ DEFAULTS = {
         "k_gan": 0.15,
         "k_reward": 0.0,           # Q-hat v2 distance (alignment stage)
         "beta_max": 1.0,           # realism beta in [0, beta_max]; GAN weight is multiplied by beta
+        "beta_one_prob": 0.0,      # fraction of samples trained at beta = beta_max (the value submissions use); rest ~ U[0, beta_max]
     },
     "stages": {
         # name: steps, lr, batch, which losses; run in the order listed by pipeline --stages
@@ -69,6 +81,7 @@ DEFAULTS = {
         "ema": 0.999,              # EMA decay of the codec weights (0 = off); model.pt holds the EMA weights
         "max_bad_steps": 50,       # abort after this many non-finite losses in a row
         "seed": 1,
+        "cca_warmup": 5000,        # steps over which the CCA weight ramps from 0 (model.cca > 0 only)
         "compile": False,
     },
     "reward": {
@@ -90,7 +103,11 @@ DEFAULTS = {
         "objective": "mix",        # mean | max | mix  (mix = mean + kappa * max over crops)
         "kappa": 0.5,
         "zip_overhead": 120,       # bytes per file assumed for bs.zip framing
-        "safety": 0.995,           # use this fraction of the byte budget
+        "safety": 0.995,           # first knapsack cap = safety x cap (estimates only; real bytes are checked)
+        "fill_margin": 0.001,      # bs.zip must stay below (1 - fill_margin) x budget bytes (real, measured)
+        "fill_iters": 8,           # closed-loop rounds: calibrate estimates on real streams, re-run the knapsack
+        "fill_tol": 0.002,         # stop once bs.zip is within this fraction of the budget below the cap
+        "knap_units": 30000,       # knapsack byte grid (budget / units bytes per unit)
         "refine_steps": 0,         # encoder-side latent refinement steps (0 = off)
     },
     "runtime": {
@@ -113,4 +130,5 @@ def load(path: str | Path | None) -> dict:
     assert sum(m["slices"]) == m["M"], "slices must sum to M"
     assert m["qmap_block"] % 64 == 0, "qmap_block must be a multiple of 64 (hyper grid)"
     assert len(cfg["rate"]["targets"]) == m["n_levels"]
+    assert not cfg["rate"].get("lambdas") or len(cfg["rate"]["lambdas"]) == m["n_levels"]
     return copy.deepcopy(cfg)

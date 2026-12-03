@@ -1,0 +1,61 @@
+{
+ "data": {
+  "train_dirs": [
+   "/mnt/data/khoitm8/clic2027/data/patches512_div2k",
+   "/mnt/data/khoitm8/clic2027/data/patches512_clic2020"
+  ],
+  "crop": 256,
+  "workers": 6,
+  "valid_dir": "/mnt/data/khoitm8/clic2027/data/valid30"
+ },
+ "train": {
+  "log_every": 500,
+  "eval_every": 20000,
+  "eval_images": 6,
+  "seed": 1
+ },
+ "model": {
+  "e1": true,
+  "e2": true,
+  "slices": [
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32
+  ],
+  "gs_version": 2
+ },
+ "rate": {
+  "lambdas": [
+   16,
+   8,
+   4,
+   2,
+   1,
+   0.5,
+   0.25,
+   0.12
+  ]
+ },
+ "stages": {
+  "rd": {
+   "steps": 200000,
+   "batch": 16
+  },
+  "gan": {
+   "steps": 100000,
+   "batch": 16
+  },
+  "rate": {
+   "steps": 30000,
+   "batch": 16
+  }
+ },
+ "_comment": "GC v3 base rd: D7 entropy + g_s v2. P0.4"
+}
