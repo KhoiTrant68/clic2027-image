@@ -1,0 +1,462 @@
+{
+ "images": [
+  {
+   "name": "02809272b4ca9b08af45771501b741296187c7e26907efb44abbbfcb6cd804f7",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 69568,
+   "bpp": 0.19981617647058825,
+   "decode_s": NaN
+  },
+  {
+   "name": "0369d229ba4c9965d5caeb38c359a027a810968eee930b81520b604e76b4df14",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 25914,
+   "bpp": 0.07443129595588235,
+   "decode_s": NaN
+  },
+  {
+   "name": "07b9f93f170a0381836bdf301280a5b80b2c4be6e66f793a3c335dc200fb4e5b",
+   "width": 2048,
+   "height": 1360,
+   "bytes": 48442,
+   "bpp": 0.13913717830882352,
+   "decode_s": NaN
+  },
+  {
+   "name": "0d154749c7771f58e89ad343653ec4e20d6f037da829f47f5598e5d0a4ab61f0",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 61987,
+   "bpp": 0.1780417049632353,
+   "decode_s": NaN
+  },
+  {
+   "name": "1b4ad095795ac552b38a21d51be7bfaee8e7d0a70619d84767814321df4ed062",
+   "width": 2048,
+   "height": 1216,
+   "bytes": 44468,
+   "bpp": 0.14284796463815788,
+   "decode_s": NaN
+  },
+  {
+   "name": "1cba10ad9bb4ced57e42f7656c5f2a58d32dc6bad084957d2f8d1c78e0fcd224",
+   "width": 1648,
+   "height": 2048,
+   "bytes": 30749,
+   "bpp": 0.07288427260315535,
+   "decode_s": NaN
+  },
+  {
+   "name": "2397c73f8feeb8f630fe055da5551c671794afae80528e8612dc62fc0cf61294",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 55573,
+   "bpp": 0.159619140625,
+   "decode_s": NaN
+  },
+  {
+   "name": "2684452db505ddbbb53f42a3f3bcfe86fdd0d6d8d98c029db4b4c6fc1f55b750",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 50165,
+   "bpp": 0.14408605238970587,
+   "decode_s": NaN
+  },
+  {
+   "name": "2a760bf1ccea6998be3890dcc2371b23f35fe3006562884b45bc534a621d5c12",
+   "width": 2048,
+   "height": 928,
+   "bytes": 15405,
+   "bpp": 0.06484459186422414,
+   "decode_s": NaN
+  },
+  {
+   "name": "4ebc0e6c463bcf8ada38673c268aae56d44864347fd74b81a9fb5659bf96a010",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 54740,
+   "bpp": 0.1572265625,
+   "decode_s": NaN
+  },
+  {
+   "name": "50d13125b665e0c4c1673264807bfc3cc7a217819329696843fea4c69aff8b91",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 16025,
+   "bpp": 0.04602768841911765,
+   "decode_s": NaN
+  },
+  {
+   "name": "50fe4c3d47d864858e1aaa60fecef5c453b4e18d2b368718eeb5c1e249e0c902",
+   "width": 2048,
+   "height": 1296,
+   "bytes": 75251,
+   "bpp": 0.22681266878858025,
+   "decode_s": NaN
+  },
+  {
+   "name": "581048154e3c4b579c79155742dcf643c18b9bb47782aca7f0768eff185bc32e",
+   "width": 1456,
+   "height": 2048,
+   "bytes": 84868,
+   "bpp": 0.2276893028846154,
+   "decode_s": NaN
+  },
+  {
+   "name": "608cb09e6ffc66d4bc838d4088bf4c0ab889d7e83d4f5d78805cbc4497e432a1",
+   "width": 1632,
+   "height": 2048,
+   "bytes": 83031,
+   "bpp": 0.19873764935661764,
+   "decode_s": NaN
+  },
+  {
+   "name": "79b1bb29124f590c2e99e6c71c18affe25115d594a821cadc58bf24bf94dae8d",
+   "width": 2048,
+   "height": 1280,
+   "bytes": 43536,
+   "bpp": 0.132861328125,
+   "decode_s": NaN
+  },
+  {
+   "name": "8426ed2245c791232862b0a0b2a62a1f17031e8e6e38921fe939df0b3a05ac41",
+   "width": 2048,
+   "height": 2048,
+   "bytes": 27315,
+   "bpp": 0.05209922790527344,
+   "decode_s": NaN
+  },
+  {
+   "name": "86127fbdb368eb28c3039cf61aff1c4cfdc4ade24070c8f2389968d5ead681e1",
+   "width": 2048,
+   "height": 976,
+   "bytes": 67479,
+   "bpp": 0.2700715612192623,
+   "decode_s": NaN
+  },
+  {
+   "name": "937476dd72f98638f34299dda5e9c252621b5e809c364692fc2934e000583286",
+   "width": 2048,
+   "height": 1536,
+   "bytes": 81771,
+   "bpp": 0.20795440673828125,
+   "decode_s": NaN
+  },
+  {
+   "name": "a2a946cc516f9eec0f141da3c31a96df94fe342c651af46f0d38f6c04400323a",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 54774,
+   "bpp": 0.15732421875,
+   "decode_s": NaN
+  },
+  {
+   "name": "a365e6541bab5c0f4e01bf43a0c3a655d88292a8ac45403a889c308d11854555",
+   "width": 2048,
+   "height": 1360,
+   "bytes": 53156,
+   "bpp": 0.15267693014705883,
+   "decode_s": NaN
+  },
+  {
+   "name": "b0b3744cc6b5ad6426b1ac02909b4389ea7fc4140d72a888ccdfb21f573a6db4",
+   "width": 2048,
+   "height": 1360,
+   "bytes": 57952,
+   "bpp": 0.16645220588235293,
+   "decode_s": NaN
+  },
+  {
+   "name": "bb7344a2ba499b2d48b891abee1b903dc17d265437ac57028b5999b6cd5bcdc4",
+   "width": 2048,
+   "height": 1024,
+   "bytes": 27485,
+   "bpp": 0.10484695434570312,
+   "decode_s": NaN
+  },
+  {
+   "name": "c9510efb03d1852c29ecad84cc0558768728681a3b9b04eae0dbbd9be142dd95",
+   "width": 2048,
+   "height": 1360,
+   "bytes": 36638,
+   "bpp": 0.10523322610294118,
+   "decode_s": NaN
+  },
+  {
+   "name": "d0208a1e9b4fde642b9752da2907d82d5b530a6e2e6e18ef71d5524a92d1cf9a",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 96799,
+   "bpp": 0.27803021599264705,
+   "decode_s": NaN
+  },
+  {
+   "name": "da52c4f66dc00c2f381e8475fbf8a7aa2c5433a9c59cc175646c62e02892faf7",
+   "width": 2048,
+   "height": 1360,
+   "bytes": 98835,
+   "bpp": 0.2838781020220588,
+   "decode_s": NaN
+  },
+  {
+   "name": "e0d8e29cadfc99663c7d1a4a5afe20c454ec54d0d873776ec397c59405c74790",
+   "width": 1360,
+   "height": 2048,
+   "bytes": 46270,
+   "bpp": 0.13289866727941177,
+   "decode_s": NaN
+  },
+  {
+   "name": "ebfd571f1c6824316047a29cb5f376eec15f56dd51821119c1842be068a8b950",
+   "width": 2048,
+   "height": 2048,
+   "bytes": 58641,
+   "bpp": 0.11184883117675781,
+   "decode_s": NaN
+  },
+  {
+   "name": "eda6d42794b0d0140628fa90fc0c14a7ba88159b8474d0077027c32ee2ddf6f0",
+   "width": 1632,
+   "height": 2048,
+   "bytes": 72836,
+   "bpp": 0.17433555453431374,
+   "decode_s": NaN
+  },
+  {
+   "name": "f67f11de4ca9ebda3db52c41fd3d26c3105687b2d37571e54631a1e4486d0b30",
+   "width": 1632,
+   "height": 2048,
+   "bytes": 17580,
+   "bpp": 0.04207835477941176,
+   "decode_s": NaN
+  },
+  {
+   "name": "ff32adfa29d4b5de26293352f53cc983d12d3ededd71fe65ca0ef0d887be65c4",
+   "width": 2048,
+   "height": 1360,
+   "bytes": 50705,
+   "bpp": 0.14563706341911764,
+   "decode_s": NaN
+  }
+ ],
+ "decode_report": {
+  "images": 30,
+  "wall": 29.93728393316269,
+  "entropy_device": "cuda",
+  "device": "cuda",
+  "rows": [
+   {
+    "name": "02809272b4ca9b08af45771501b741296187c7e26907efb44abbbfcb6cd804f7",
+    "bytes": 69568,
+    "entropy": 1.4455193630419672,
+    "synthesis": 1.9170389659702778,
+    "total": 3.362516521010548
+   },
+   {
+    "name": "0369d229ba4c9965d5caeb38c359a027a810968eee930b81520b604e76b4df14",
+    "bytes": 25914,
+    "entropy": 1.4353487566113472,
+    "synthesis": 0.28976149018853903,
+    "total": 0.29023779137060046
+   },
+   {
+    "name": "07b9f93f170a0381836bdf301280a5b80b2c4be6e66f793a3c335dc200fb4e5b",
+    "bytes": 48442,
+    "entropy": 1.4590763077139854,
+    "synthesis": 0.7015697453171015,
+    "total": 0.7068501259200275
+   },
+   {
+    "name": "0d154749c7771f58e89ad343653ec4e20d6f037da829f47f5598e5d0a4ab61f0",
+    "bytes": 61987,
+    "entropy": 1.4586466159671545,
+    "synthesis": 0.28669197717681527,
+    "total": 0.35959560284391046
+   },
+   {
+    "name": "1b4ad095795ac552b38a21d51be7bfaee8e7d0a70619d84767814321df4ed062",
+    "bytes": 44468,
+    "entropy": 2.2064158460125327,
+    "synthesis": 0.5251028658822179,
+    "total": 0.8429027278907597
+   },
+   {
+    "name": "1cba10ad9bb4ced57e42f7656c5f2a58d32dc6bad084957d2f8d1c78e0fcd224",
+    "bytes": 30749,
+    "entropy": 2.2416626787744462,
+    "synthesis": 0.4472199766896665,
+    "total": 0.4908096850849688
+   },
+   {
+    "name": "2397c73f8feeb8f630fe055da5551c671794afae80528e8612dc62fc0cf61294",
+    "bytes": 55573,
+    "entropy": 1.4002322531305254,
+    "synthesis": 0.16403888817876577,
+    "total": 0.5175043288618326
+   },
+   {
+    "name": "2684452db505ddbbb53f42a3f3bcfe86fdd0d6d8d98c029db4b4c6fc1f55b750",
+    "bytes": 50165,
+    "entropy": 1.650534671265632,
+    "synthesis": 0.13775306567549706,
+    "total": 0.2660201098769903
+   },
+   {
+    "name": "2a760bf1ccea6998be3890dcc2371b23f35fe3006562884b45bc534a621d5c12",
+    "bytes": 15405,
+    "entropy": 1.160368415992707,
+    "synthesis": 0.19540312886238098,
+    "total": 0.9237311631441116
+   },
+   {
+    "name": "4ebc0e6c463bcf8ada38673c268aae56d44864347fd74b81a9fb5659bf96a010",
+    "bytes": 54740,
+    "entropy": 1.194085064344108,
+    "synthesis": 0.20033047022297978,
+    "total": 0.33218897599726915
+   },
+   {
+    "name": "50d13125b665e0c4c1673264807bfc3cc7a217819329696843fea4c69aff8b91",
+    "bytes": 16025,
+    "entropy": 1.3144905706867576,
+    "synthesis": 0.17177476175129414,
+    "total": 0.9603080027736723
+   },
+   {
+    "name": "50fe4c3d47d864858e1aaa60fecef5c453b4e18d2b368718eeb5c1e249e0c902",
+    "bytes": 75251,
+    "entropy": 1.406422435771674,
+    "synthesis": 0.2210305887274444,
+    "total": 0.46871353778988123
+   },
+   {
+    "name": "581048154e3c4b579c79155742dcf643c18b9bb47782aca7f0768eff185bc32e",
+    "bytes": 84868,
+    "entropy": 1.6160755711607635,
+    "synthesis": 0.41279736580327153,
+    "total": 1.4220326547510922
+   },
+   {
+    "name": "608cb09e6ffc66d4bc838d4088bf4c0ab889d7e83d4f5d78805cbc4497e432a1",
+    "bytes": 83031,
+    "entropy": 1.6419185339473188,
+    "synthesis": 0.18326420104131103,
+    "total": 0.23950422927737236
+   },
+   {
+    "name": "79b1bb29124f590c2e99e6c71c18affe25115d594a821cadc58bf24bf94dae8d",
+    "bytes": 43536,
+    "entropy": 1.9817663677968085,
+    "synthesis": 0.42875184305012226,
+    "total": 1.7271130690351129
+   },
+   {
+    "name": "8426ed2245c791232862b0a0b2a62a1f17031e8e6e38921fe939df0b3a05ac41",
+    "bytes": 27315,
+    "entropy": 2.148234209045768,
+    "synthesis": 0.49474982963874936,
+    "total": 0.6806474109180272
+   },
+   {
+    "name": "86127fbdb368eb28c3039cf61aff1c4cfdc4ade24070c8f2389968d5ead681e1",
+    "bytes": 67479,
+    "entropy": 1.6858554319478571,
+    "synthesis": 0.6576809608377516,
+    "total": 1.233560140710324
+   },
+   {
+    "name": "937476dd72f98638f34299dda5e9c252621b5e809c364692fc2934e000583286",
+    "bytes": 81771,
+    "entropy": 1.8983993045985699,
+    "synthesis": 0.8080559140071273,
+    "total": 0.9841157658956945
+   },
+   {
+    "name": "a2a946cc516f9eec0f141da3c31a96df94fe342c651af46f0d38f6c04400323a",
+    "bytes": 54774,
+    "entropy": 1.5340984961949289,
+    "synthesis": 0.3489963407628238,
+    "total": 0.40487374924123287
+   },
+   {
+    "name": "a365e6541bab5c0f4e01bf43a0c3a655d88292a8ac45403a889c308d11854555",
+    "bytes": 53156,
+    "entropy": 1.7809389857575297,
+    "synthesis": 0.3408019859343767,
+    "total": 0.8948284122161567
+   },
+   {
+    "name": "b0b3744cc6b5ad6426b1ac02909b4389ea7fc4140d72a888ccdfb21f573a6db4",
+    "bytes": 57952,
+    "entropy": 1.903199550230056,
+    "synthesis": 0.3036963581107557,
+    "total": 0.8027585931122303
+   },
+   {
+    "name": "bb7344a2ba499b2d48b891abee1b903dc17d265437ac57028b5999b6cd5bcdc4",
+    "bytes": 27485,
+    "entropy": 1.567075937986374,
+    "synthesis": 0.24635674664750695,
+    "total": 0.6811777823604643
+   },
+   {
+    "name": "c9510efb03d1852c29ecad84cc0558768728681a3b9b04eae0dbbd9be142dd95",
+    "bytes": 36638,
+    "entropy": 1.7667270498350263,
+    "synthesis": 0.4882407668046653,
+    "total": 1.2626664289273322
+   },
+   {
+    "name": "d0208a1e9b4fde642b9752da2907d82d5b530a6e2e6e18ef71d5524a92d1cf9a",
+    "bytes": 96799,
+    "entropy": 1.7680475120432675,
+    "synthesis": 0.38199958903715014,
+    "total": 0.6334161297418177
+   },
+   {
+    "name": "da52c4f66dc00c2f381e8475fbf8a7aa2c5433a9c59cc175646c62e02892faf7",
+    "bytes": 98835,
+    "entropy": 1.8360910383053124,
+    "synthesis": 0.32644205912947655,
+    "total": 1.0706710643135011
+   },
+   {
+    "name": "e0d8e29cadfc99663c7d1a4a5afe20c454ec54d0d873776ec397c59405c74790",
+    "bytes": 46270,
+    "entropy": 1.904463754966855,
+    "synthesis": 0.7026909892447293,
+    "total": 1.1506470199674368
+   },
+   {
+    "name": "ebfd571f1c6824316047a29cb5f376eec15f56dd51821119c1842be068a8b950",
+    "bytes": 58641,
+    "entropy": 2.369763480965048,
+    "synthesis": 0.522395109757781,
+    "total": 1.3886122782714665
+   },
+   {
+    "name": "eda6d42794b0d0140628fa90fc0c14a7ba88159b8474d0077027c32ee2ddf6f0",
+    "bytes": 72836,
+    "entropy": 2.2115179300308228,
+    "synthesis": 0.5158269661478698,
+    "total": 0.6426009950228035
+   },
+   {
+    "name": "f67f11de4ca9ebda3db52c41fd3d26c3105687b2d37571e54631a1e4486d0b30",
+    "bytes": 17580,
+    "entropy": 2.216908046975732,
+    "synthesis": 0.26185601484030485,
+    "total": 1.3088708147406578
+   },
+   {
+    "name": "ff32adfa29d4b5de26293352f53cc983d12d3ededd71fe65ca0ef0d887be65c4",
+    "bytes": 50705,
+    "entropy": 2.0190322138369083,
+    "synthesis": 0.19832958886399865,
+    "total": 0.3843224160373211
+   }
+  ]
+ }
+}

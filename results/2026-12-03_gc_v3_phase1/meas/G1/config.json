@@ -1,0 +1,224 @@
+{
+  "model": {
+    "N": 192,
+    "M": 320,
+    "Z": 192,
+    "slices": [
+      32,
+      32,
+      32,
+      32,
+      32,
+      32,
+      32,
+      32,
+      32,
+      32
+    ],
+    "hyper_hidden": 192,
+    "ctx_hidden": 160,
+    "gs_width": 192,
+    "gs_blocks": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "ga_blocks": 2,
+    "n_levels": 8,
+    "qmap_block": 128,
+    "qmap_range": 4,
+    "beta_levels": 16,
+    "e1": true,
+    "e2": true,
+    "split": null,
+    "cca": 0.0,
+    "gs_version": 2,
+    "gs2_blocks": [
+      6,
+      4,
+      2,
+      2
+    ],
+    "gs2_attn": 2,
+    "gs2_window": 8,
+    "gs2_up": "shuffle"
+  },
+  "data": {
+    "train_dirs": [
+      "/home/jovyan/stepd/data/patches512_div2k",
+      "/home/jovyan/stepd/data/patches512_clic2020"
+    ],
+    "screen_dirs": [],
+    "screen_prob": 0.1,
+    "valid_dir": "/home/jovyan/stepd/data/valid30",
+    "crop": 256,
+    "min_side": 256,
+    "downscale": [
+      0.5,
+      1.0
+    ],
+    "workers": 6
+  },
+  "rate": {
+    "targets": [
+      0.035,
+      0.05,
+      0.075,
+      0.1,
+      0.15,
+      0.2,
+      0.3,
+      0.45
+    ],
+    "lambda_hi": 8.0,
+    "lambda_lo": 0.5,
+    "lambdas": [
+      16,
+      8,
+      4,
+      2,
+      1,
+      0.5,
+      0.25,
+      0.12
+    ]
+  },
+  "loss": {
+    "k_mse": 152.40234375,
+    "k_lpips": 1.0,
+    "k_wd": 0.0,
+    "k_gan": 0.15,
+    "k_reward": 0.0,
+    "beta_max": 1.0,
+    "beta_one_prob": 0.0
+  },
+  "stages": {
+    "rd": {
+      "steps": 200000,
+      "lr": 0.0001,
+      "batch": 16,
+      "gan": false,
+      "lpips": true
+    },
+    "gan": {
+      "steps": 100000,
+      "lr": 0.0001,
+      "lr_d": 0.0001,
+      "batch": 16,
+      "gan": true,
+      "lpips": true
+    },
+    "rate": {
+      "steps": 30000,
+      "lr": 3e-05,
+      "lr_d": 3e-05,
+      "batch": 16,
+      "gan": true,
+      "lpips": true,
+      "levels": [
+        2,
+        4,
+        6
+      ]
+    },
+    "align": {
+      "steps": 50000,
+      "lr": 1e-05,
+      "lr_d": 1e-05,
+      "batch": 8,
+      "gan": true,
+      "lpips": true,
+      "reward": true
+    }
+  },
+  "train": {
+    "amp": "bf16",
+    "log_every": 500,
+    "ckpt_every": 5000,
+    "ckpt_minutes": 15,
+    "init_strict": true,
+    "eval_every": 20000,
+    "eval_images": 6,
+    "grad_clip": 1.0,
+    "ema": 0.999,
+    "max_bad_steps": 50,
+    "seed": 1,
+    "cca_warmup": 5000,
+    "compile": false
+  },
+  "reward": {
+    "sets_train": [
+      "2021v",
+      "2021t",
+      "2022t"
+    ],
+    "sets_test": [
+      "2024t"
+    ],
+    "n_per_set": 4000,
+    "steps": 4000,
+    "batch": 16,
+    "lr": 0.001,
+    "crop": 256
+  },
+  "alloc": {
+    "budgets": [
+      0.075,
+      0.15,
+      0.3
+    ],
+    "levels": {
+      "0.075": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "0.15": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "0.3": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "betas": [
+      1.0
+    ],
+    "qmap_iters": 6,
+    "crop": 512,
+    "stride": 256,
+    "objective": "mix",
+    "kappa": 0.5,
+    "zip_overhead": 120,
+    "safety": 0.995,
+    "fill_margin": 0.001,
+    "fill_iters": 8,
+    "fill_tol": 0.002,
+    "knap_units": 30000,
+    "refine_steps": 0
+  },
+  "runtime": {
+    "entropy_device": "cuda",
+    "synth_dtype": "fp16"
+  },
+  "_comment": "Phase 1 G1: g_s v2 (from B2)",
+  "pipeline": {
+    "train_stages": [
+      "rd",
+      "gan",
+      "rate"
+    ],
+    "valid_dir": "/home/jovyan/stepd/data/valid30",
+    "use_reward": false,
+    "data_root": "/home/jovyan/gcv3/gcv3_a30/meas/G1/data"
+  },
+  "reward_dir": "/home/jovyan/gcv3/gcv3_a30/meas/G1/reward",
+  "reward_path": "/home/jovyan/gcv3/gcv3_a30/meas/G1/reward/reward.pt"
+}

@@ -1,0 +1,74 @@
+{
+ "data": {
+  "train_dirs": [
+   "/home/jovyan/stepd/data/patches512_div2k",
+   "/home/jovyan/stepd/data/patches512_clic2020"
+  ],
+  "crop": 384,
+  "workers": 6,
+  "valid_dir": "/home/jovyan/stepd/data/valid30"
+ },
+ "train": {
+  "log_every": 500,
+  "eval_every": 20000,
+  "eval_images": 6,
+  "seed": 1
+ },
+ "model": {
+  "e1": true,
+  "e2": true,
+  "slices": [
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32
+  ]
+ },
+ "rate": {
+  "lambdas": [
+   16,
+   8,
+   4,
+   2,
+   1,
+   0.5,
+   0.25,
+   0.12
+  ]
+ },
+ "stages": {
+  "rd": {
+   "steps": 200000,
+   "batch": 16
+  },
+  "gan": {
+   "steps": 100000,
+   "batch": 8
+  },
+  "rate": {
+   "steps": 30000,
+   "batch": 8
+  }
+ },
+ "_comment": "Phase 1 G4: crop 384, batch 8 (same pixels per batch)",
+ "pipeline": {
+  "train_stages": [
+   "rd",
+   "gan",
+   "rate"
+  ],
+  "valid_dir": "/home/jovyan/stepd/data/valid30",
+  "use_reward": false
+ },
+ "alloc": {
+  "betas": [
+   1.0
+  ]
+ }
+}
