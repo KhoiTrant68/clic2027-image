@@ -1,0 +1,7 @@
+{
+  "reference": "reference",
+  "codecs": {
+    "G0": "c0",
+    "G3": "c1"
+  }
+}
