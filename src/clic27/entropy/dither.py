@@ -11,6 +11,7 @@ Coding (in units of the quantisation step, i.e. on the gain-scaled latent y_r):
 mu comes from the integer hyper-network with MU_FRAC fractional bits, so c is computed exactly in
 units of 2**-17 (u needs 17 bits once the 1/2 offset is included).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -27,7 +28,7 @@ def dither_u16(n: int, seed: int) -> np.ndarray:
 
 def u_float(u16: np.ndarray) -> np.ndarray:
     """Exact dyadic value of u in (-1/2, 1/2)."""
-    return (u16.astype(np.float64) + 0.5) / 2 ** U_BITS - 0.5
+    return (u16.astype(np.float64) + 0.5) / 2**U_BITS - 0.5
 
 
 def centre_c17(mu_int: np.ndarray, u16: np.ndarray, mu_frac: int) -> np.ndarray:

@@ -18,6 +18,7 @@ gives a per-image utility Q-hat(O, X) = w . phi(O, X) that we can compute for ou
 Crops are read straight out of the remote zips with HTTP range requests (remote_zip.py), so nothing like
 the 46-135 GiB archives is downloaded. Features are appended to features.csv, so re-runs resume.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,14 +45,30 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 BASE = "https://downloads.compression.cc/"
 # name: (ratings zip, answers csv inside it, crops zip, default sample size)
 SETS = {
-    "2021v": ("clic2021_perceptual_valid_ratings", "clic2021_perceptual_valid_answers.csv",
-              "clic2021_perceptual_valid_crops", 5220),
-    "2021t": ("clic2021_perceptual_test_ratings", "clic2021_perceptual_test_answers.csv",
-              "clic2021_perceptual_test_crops", 3000),
-    "2022t": ("clic2022_perceptual_test_ratings", "clic2022_perceptual_test_answers.csv",
-              "clic2022_perceptual_test_crops", 3000),
-    "2024t": ("clic2024_perceptual_image_test_ratings", "clic2024_perceptual_image_test_answers.csv",
-              "clic2024_perceptual_image_test_crops", 5000),
+    "2021v": (
+        "clic2021_perceptual_valid_ratings",
+        "clic2021_perceptual_valid_answers.csv",
+        "clic2021_perceptual_valid_crops",
+        5220,
+    ),
+    "2021t": (
+        "clic2021_perceptual_test_ratings",
+        "clic2021_perceptual_test_answers.csv",
+        "clic2021_perceptual_test_crops",
+        3000,
+    ),
+    "2022t": (
+        "clic2022_perceptual_test_ratings",
+        "clic2022_perceptual_test_answers.csv",
+        "clic2022_perceptual_test_crops",
+        3000,
+    ),
+    "2024t": (
+        "clic2024_perceptual_image_test_ratings",
+        "clic2024_perceptual_image_test_answers.csv",
+        "clic2024_perceptual_image_test_crops",
+        5000,
+    ),
 }
 FULL_REF = ["psnr", "msssim", "lpips_alex", "lpips_vgg", "dists", "wd3", "wd5"]
 WD = {"wd3": 3, "wd5": 5}  # Wasserstein feature -> log2 sigma
@@ -114,6 +131,7 @@ class Crops:
 
     def __init__(self, crops_zip):
         from remote_zip import RemoteZip
+
         self.url = BASE + crops_zip + ".zip"
         with RemoteZip(self.url) as z:
             self.info = {i.filename: i for i in z.infolist() if not i.is_dir()}
@@ -132,6 +150,7 @@ class Crops:
 
     def fetch(self, name) -> np.ndarray:
         from PIL import Image
+
         i = self.info[self.key(name)]
         lo = i.header_offset
         hi = lo + 30 + len(i.orig_filename.encode()) + 1024 + i.compress_size  # slack for the local extra field
@@ -144,9 +163,9 @@ class Crops:
             except OSError:
                 if k == 4:
                     raise
-                time.sleep(2 ** k)
+                time.sleep(2**k)
         n, m = int.from_bytes(buf[26:28], "little"), int.from_bytes(buf[28:30], "little")
-        data = buf[30 + n + m:30 + n + m + i.compress_size]
+        data = buf[30 + n + m : 30 + n + m + i.compress_size]
         if i.compress_type == zipfile.ZIP_DEFLATED:
             data = zlib.decompressobj(-15).decompress(data)
         elif i.compress_type != zipfile.ZIP_STORED:
@@ -159,6 +178,7 @@ class Crops:
 def bounded(pool, fn, items, window):
     """Yield futures of fn(item) in order, with at most `window` submitted but not yet consumed."""
     from collections import deque
+
     q, it = deque(), iter(items)
     for x in it:
         q.append(pool.submit(fn, x))
@@ -173,14 +193,17 @@ class Features:
     def __init__(self, dev):
         import lpips
         from clic27.eval import metrics as M
+
         self.M, self.dev = M, dev
         self.per = M.Perceptual(dev)
         self._vgg = lpips.LPIPS(net="vgg", verbose=False).to(dev)
         from wasserstein import WassersteinDistortion
+
         self._wd = WassersteinDistortion(dev)
         self._clipiqa = None
         try:
             import piq
+
             self._clipiqa = piq.CLIPIQA(data_range=1.0).to(dev)
         except Exception as e:  # noqa: BLE001  optional feature
             print("CLIP-IQA unavailable, skipping:", e, flush=True)
@@ -191,14 +214,19 @@ class Features:
     def __call__(self, o, x, only=None) -> dict:
         """Every feature, or only those named in `only`."""
         import torch
+
         M = self.M
         want = set(only or self.names())
         f = {}
         if want & {"psnr", "msssim", "lpips_alex", "lpips_vgg", "dists"}:
             m = M.mse(o, x)
-            f = dict(psnr=M.psnr_from_mse(m), msssim=M.msssim(o, x, self.dev), lpips_alex=self.per.lpips(o, x),
-                     lpips_vgg=M.tiled(lambda a, b: self._vgg(a * 2 - 1, b * 2 - 1).mean(), o, x, self.dev),
-                     dists=self.per.dists(o, x))
+            f = dict(
+                psnr=M.psnr_from_mse(m),
+                msssim=M.msssim(o, x, self.dev),
+                lpips_alex=self.per.lpips(o, x),
+                lpips_vgg=M.tiled(lambda a, b: self._vgg(a * 2 - 1, b * 2 - 1).mean(), o, x, self.dev),
+                dists=self.per.dists(o, x),
+            )
         if want & set(WD):
             wd = self._wd(o, x, tuple(WD.values()))
             f.update({k: wd[s] for k, s in WD.items()})
@@ -211,6 +239,7 @@ class Features:
 
 def features(a):
     from clic27.eval import metrics as M
+
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     dev = M.device()
@@ -249,13 +278,22 @@ def features(a):
                 if not (o.shape == xa.shape == xb.shape):
                     continue
                 fa, fb = feat(o, xa), feat(o, xb)
-                w.writerow(dict(set=name, row=r["row"], ans=r["ans"], **{f"{k}_a": v for k, v in fa.items()},
-                                **{f"{k}_b": v for k, v in fb.items()}))
+                w.writerow(
+                    dict(
+                        set=name,
+                        row=r["row"],
+                        ans=r["ans"],
+                        **{f"{k}_a": v for k, v in fa.items()},
+                        **{f"{k}_b": v for k, v in fb.items()},
+                    )
+                )
                 k += 1
                 if k % 200 == 0:
                     fh.flush()
                     dt = time.time() - t0
-                    print(f"  {name} {k}/{len(todo)}  {k / dt:.1f} rows/s  {crops.bytes / dt / 1e6:.0f} MB/s", flush=True)
+                    print(
+                        f"  {name} {k}/{len(todo)}  {k / dt:.1f} rows/s  {crops.bytes / dt / 1e6:.0f} MB/s", flush=True
+                    )
         fh.flush()
     fh.close()
     (out / "ratings_meta.json").write_text(json.dumps(meta, indent=1))
@@ -266,6 +304,7 @@ def add_features(a):
     an upgraded Q-hat is fitted on identical data. Progress goes to features_add.csv (resumable); the columns are
     merged into features.csv at the end."""
     from clic27.eval import metrics as M
+
     out = Path(a.out)
     path, extra = out / "features.csv", out / "features_add.csv"
     rows = M.read_csv(path)
@@ -303,8 +342,14 @@ def add_features(a):
                 if not (o.shape == xa.shape == xb.shape):
                     continue
                 fa, fb = feat(o, xa, missing), feat(o, xb, missing)
-                w.writerow(dict(set=name, row=r["row"], **{f"{k}_a": v for k, v in fa.items()},
-                                **{f"{k}_b": v for k, v in fb.items()}))
+                w.writerow(
+                    dict(
+                        set=name,
+                        row=r["row"],
+                        **{f"{k}_a": v for k, v in fa.items()},
+                        **{f"{k}_b": v for k, v in fb.items()},
+                    )
+                )
                 k += 1
                 if k % 200 == 0:
                     fh.flush()
@@ -384,6 +429,7 @@ def fit_weights(X, y, nonneg=False):
 
 def fit(a):
     from clic27.eval import metrics as M
+
     out = Path(a.out)
     rows = M.read_csv(out / "features.csv")
     meta = json.loads((out / "ratings_meta.json").read_text()) if (out / "ratings_meta.json").exists() else {}
@@ -430,36 +476,69 @@ def fit(a):
                     j = names.index(k)
                     cross[f"acc_only_{k}"] = float(((Xs[te][:, j] > 0) == (y[te] > 0.5)).mean())
     b, w = fit_weights(Xs, y, a.nonneg)
-    model = dict(version=a.version, nonneg=a.nonneg, features=names, transform="see qhat.transform", scale=sd.tolist(),
-                 bias=float(b), weights=(w / sd).tolist(), weights_std=w.tolist(), n=int(len(y)),
-                 note="Q-hat(O, X) = sum_k weights[k] * transform_k(phi_k(O, X)); P(A > B) = sigmoid(bias + Qa - Qb)")
+    model = dict(
+        version=a.version,
+        nonneg=a.nonneg,
+        features=names,
+        transform="see qhat.transform",
+        scale=sd.tolist(),
+        bias=float(b),
+        weights=(w / sd).tolist(),
+        weights_std=w.tolist(),
+        n=int(len(y)),
+        note="Q-hat(O, X) = sum_k weights[k] * transform_k(phi_k(O, X)); P(A > B) = sigmoid(bias + Qa - Qb)",
+    )
     (out / f"{a.version}.json").write_text(json.dumps(model, indent=1))
     (out / "fit.json").write_text(json.dumps(dict(table=table, cross=cross, meta=meta), indent=1))
-    lines = [f"# Q̂ ({a.version}): dự đoán lựa chọn của người chấm CLIC", "",
-             f"{len(y)} câu hỏi có đủ thước đo; thước đo: {', '.join(names)}.", "",
-             "Độ chính xác (tỉ lệ đoán đúng ảnh được chọn). `sign_*`: chỉ dựa vào dấu hiệu số của một thước đo; "
-             "`qhat_cv`: hồi quy logistic trên mọi thước đo, kiểm định chéo 5 phần.", "",
-             "| tập | n | " + " | ".join(f"sign_{k}" for k in names) + " | **qhat_cv** |",
-             "|---|---|" + "---|" * (len(names) + 1)]
+    lines = [
+        f"# Q̂ ({a.version}): dự đoán lựa chọn của người chấm CLIC",
+        "",
+        f"{len(y)} câu hỏi có đủ thước đo; thước đo: {', '.join(names)}.",
+        "",
+        "Độ chính xác (tỉ lệ đoán đúng ảnh được chọn). `sign_*`: chỉ dựa vào dấu hiệu số của một thước đo; "
+        "`qhat_cv`: hồi quy logistic trên mọi thước đo, kiểm định chéo 5 phần.",
+        "",
+        "| tập | n | " + " | ".join(f"sign_{k}" for k in names) + " | **qhat_cv** |",
+        "|---|---|" + "---|" * (len(names) + 1),
+    ]
     for r in table:
-        lines.append(f"| {r['set']} | {r['n']} | " + " | ".join(f"{r[f'sign_{k}']:.3f}" for k in names)
-                     + f" | **{r['qhat_cv']:.3f}** |")
+        lines.append(
+            f"| {r['set']} | {r['n']} | "
+            + " | ".join(f"{r[f'sign_{k}']:.3f}" for k in names)
+            + f" | **{r['qhat_cv']:.3f}** |"
+        )
     if cross:
-        lines += ["", f"**Train trên {', '.join(cross['train'])}, test trên 2024t: {cross['acc']:.3f}** "
-                      "(con số đáng tin nhất cho CLIC 2027)."]
+        lines += [
+            "",
+            f"**Train trên {', '.join(cross['train'])}, test trên 2024t: {cross['acc']:.3f}** "
+            "(con số đáng tin nhất cho CLIC 2027).",
+        ]
         if "acc_without_wd" in cross:
             only = ", ".join(f"{k} {cross['acc_only_' + k]:.3f}" for k in WD if "acc_only_" + k in cross)
-            lines += ["", f"Cùng phép thử nhưng bỏ hai đặc trưng Wasserstein (bộ đặc trưng v0): "
-                          f"{cross['acc_without_wd']:.3f}. Chỉ dùng dấu của một đặc trưng: {only}."]
+            lines += [
+                "",
+                f"Cùng phép thử nhưng bỏ hai đặc trưng Wasserstein (bộ đặc trưng v0): "
+                f"{cross['acc_without_wd']:.3f}. Chỉ dùng dấu của một đặc trưng: {only}.",
+            ]
     if meta:
-        lines += ["", "| tập | số câu | chọn đúng ảnh gốc (câu kiểm tra) | câu hỏi lặp lại: tỉ lệ hai người đồng ý |",
-                  "|---|---|---|---|"]
+        lines += [
+            "",
+            "| tập | số câu | chọn đúng ảnh gốc (câu kiểm tra) | câu hỏi lặp lại: tỉ lệ hai người đồng ý |",
+            "|---|---|---|---|",
+        ]
         for k, v in meta.items():
-            lines.append(f"| {k} | {v['rows']} | {v['sanity']['picked_original']:.3f} (n={v['sanity']['n']}) | "
-                         f"{v['duplicates']['agreement']:.3f} (n={v['duplicates']['pairs']}) |")
+            lines.append(
+                f"| {k} | {v['rows']} | {v['sanity']['picked_original']:.3f} (n={v['sanity']['n']}) | "
+                f"{v['duplicates']['agreement']:.3f} (n={v['duplicates']['pairs']}) |"
+            )
         lines += ["", "Tỉ lệ đồng ý giữa hai người chấm là trần thực tế của mọi Q̂."]
-    lines += ["", "Trọng số chuẩn hóa (độ lớn so sánh được giữa các thước đo):", "",
-              "| thước đo | trọng số |", "|---|---|"]
+    lines += [
+        "",
+        "Trọng số chuẩn hóa (độ lớn so sánh được giữa các thước đo):",
+        "",
+        "| thước đo | trọng số |",
+        "|---|---|",
+    ]
     lines += [f"| {k} | {v:+.3f} |" for k, v in zip(names, w)]
     lines += ["", f"Bias (thiên lệch vị trí A/B): {b:+.3f}. Model: `{a.version}.json`."]
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

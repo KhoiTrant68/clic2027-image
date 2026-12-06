@@ -1,65 +1,119 @@
 # clic2027-image: bài dự thi CLIC 2027
 
-Mục tiêu duy nhất: **thắng track Image GPU của CLIC 2027** (https://clic2027.compression.cc/). Hạn nộp decoder vòng validation: 01/03/2027.
-Repo không phục vụ paper nào.
+Mục tiêu duy nhất: **thắng track Image GPU của CLIC 2027** (https://clic2027.compression.cc/). Vòng validation đóng 01/03/2027, vòng test 02–09/03, whitepaper hạn 16/03 (AoE). Repo không phục vụ paper nào.
+
+## Tình trạng (06/12/2026)
+
+- **Codec chính là GC v3** (`src/clic27/gc`): backbone kiểu ELIC, entropy model checkerboard theo lát kênh, toàn bộ mạng sinh CDF là mạng số nguyên (khớp bit giữa CPU và GPU), rANS bằng C, decoder cảm nhận có GAN tùy chọn, phân bổ bit theo byte thật trên cả bộ ảnh.
+- **Kết quả mới nhất:** [rdx và pha 2 V3R](results/2026-12-06_gc_v3_rdx_v3r/README.md); trước đó [pha 1 B1, B2, G0–G5](results/2026-12-03_gc_v3_phase1/). V3G (gan 1M) vẫn đang train trên server A30.
+- **Kế hoạch hiện hành:** [GC v3: train dài decoder](plans/GC_v3_decoder_long_train_2026-12-01.md).
+- Các hướng cũ (MLIC++, DiT-IC, MS-ILLM, PULSE, AEIC, ELIC, S1 trên latent DC-AE, step D của GC v2) đã dừng. Code và kết quả của chúng được giữ làm hồ sơ; xem mục [Thử nghiệm cũ](#thử-nghiệm-cũ).
+
+## Cấu trúc repo
 
 | Thư mục | Nội dung |
 |---|---|
-| `plans/` | [Kế hoạch v3](<plans/Plan CLIC 2027 v3 - execution 2026-10-15.md>) là kế hoạch triển khai hiện hành; v2 và bản gốc được giữ để tham khảo lịch sử. |
-| `src/clic27/` | Package dùng chung:<br>• `eval/metrics.py`: **mọi con số trong phân tích CLIC đều đi qua module này**<br>• `nn/`: DC-AE (và SANA DiT) viết lại bằng torch thuần, không cần diffusers (server không có diffusers)<br>• `codec/latent_codec.py`: S1, codec đa rate trên latent DC-AE (ứng viên C1)<br>• `entropy/`: rANS bằng numpy, bảng CDF số nguyên, mạng số nguyên `QConv2d` (khớp từng bit giữa các máy), `GaussianConditional`, `DiscretePrior` |
-| `experiments/` | `qhat/` (Q̂: thước đo thay người chấm, fit trên dữ liệu chấm theo cặp của CLIC), `bakeoff/` (so sánh các base trên 30 ảnh validation, chia bit theo Q̂; `merge_sessions.py` gộp nhiều session), `clic_b/` (trần AE, VTM/VTM-SCC trên ảnh màn hình), `determinism/` (float vs số nguyên giữa các máy), `parity/` (torch thuần vs diffusers), `s1/` (train/eval S1) |
-| `clic/` | `l4/`: chuẩn bị môi trường L4. [submission/](clic/submission/README.md): khung decoder toàn mix và giao diện worker. `tools/check_submission.py`: kiểm manifest, ngân sách byte và ảnh đầu ra trên local. Các worker GPU chưa được kiểm đầy đủ. |
-| `reports/` | Báo cáo theo ngày (tình trạng, rà soát codec diffusion) |
-| `results/` | Kết quả chạy trên Kaggle theo ngày. Chỉ commit `summary.md`, csv, json; zip, recon, npz và crops bị bỏ qua |
-| `refs/` | `code_notes.md` (đọc code các codec đối thủ), `README.md` (URL và commit của các repo tham khảo và devkit CLIC). Bản clone nằm trong `refs/repos/`, không commit |
-| `tools/` | `bundle.py`: đóng gói code thành một file `clic27_run.py`; `clic_notebook.py`: notebook Kaggle `clic_qhat_bakeoff.ipynb` và `run_clic.sh` (được `bundle.py` gọi) |
-| `src/clic27/gc/`, `configs/`, `scripts/gc/`, `docs/` | Codec GC: train, encode, đóng gói decoder, kiểm trên L4. Hướng dẫn: [docs/GC_HUONG_DAN.md](docs/GC_HUONG_DAN.md); việc tiếp theo: [thiết kế entropy kiểu MLIC++](plans/GC_entropy_MLICpp_design_2026-11-20.md) |
-| `tools/tracker/` | Tracker kết quả thí nghiệm: `python tools/tracker/build.py` rồi `python tools/blind_score.py results` (trang `/results`) |
-| `tests/` | Kiểm metric, entropy, dither và framing stream trên CPU. Thêm `python -m unittest discover -s tests -p test_submission.py -v` để kiểm đóng gói và điều phối bằng worker giả lập, không cần torch. |
+| `src/clic27/gc/` | **Codec GC**: model (`model.py`, `layers.py`), bitstream (`codec.py`, `_rans.c`, `rans_c.py`), train 4 stage rd → gan → rate → align (`train.py`), loss và Q̂ v2 (`losses.py`, `reward.py`), phân bổ bit (`alloc.py`), driver end-to-end (`pipeline.py`), đóng gói decoder (`package.py`, `decode_main.py`), đo tốc độ (`bench.py`), chấm mù (`blind.py`), chẩn đoán run (`diagnose.py`). |
+| `src/clic27/entropy/` | rANS numpy, bảng CDF số nguyên, mạng số nguyên `QConv2d` (`intnet.py`), `GaussianConditional`, `DiscretePrior`, dither. Đây là phần phải khớp từng bit: sửa ở đây thì phải chạy lại `tests/test_entropy.py` và `tests/test_gc.py`. |
+| `src/clic27/eval/metrics.py` | **Mọi con số trong phân tích đều đi qua module này** (PSNR, MS-SSIM, LPIPS, DISTS, …). |
+| `src/clic27/` (khác) | `nn/`: DC-AE và SANA viết lại bằng torch thuần; `codec/`: S1 và stream MS-ILLM (cũ); `submission.py`: điều phối decoder toàn mix; `blind_score.py`/`.html`, `tracker.html`: giao diện chấm mù và tracker. |
+| `configs/` | `gc_full.json` (train đầy đủ), `gc_smoke.json` (kiểm code 10–15 phút). |
+| `scripts/gc/` | `setup_env.sh` (env khóa phiên bản, `requirements-gc.lock`), `run_e2e.sh` (chạy pipeline), `make_bundle.sh` (gói code mang sang máy train), `l4_verify.sh` (kiểm decoder trên L4). |
+| `experiments/gc_v3/` | Gói chạy GC v3 trên A30: pha 1 (`run_v3.sh`, `cfg/`, `configs/`), đo (`measure.sh`), chấm mù (`blind.sh`), pha 2 (`phase2/`), scaling rdx (`rdx/`). Hướng dẫn: [pha 1](experiments/gc_v3/HUONG_DAN.md), [pha 2](experiments/gc_v3/phase2/HUONG_DAN_P2.md). |
+| `experiments/gc_v2/measure/` | `export_ema.py`, `elo.py`: dùng chung cho `experiments/gc_v3/measure.sh`. |
+| `experiments/` (khác) | Thử nghiệm đã dừng, xem mục [Thử nghiệm cũ](#thử-nghiệm-cũ). |
+| `clic/` | `submission/`: khung decoder toàn mix ([README](clic/submission/README.md)); `l4/`: Dockerfile và script giả lập máy chấm L4; `tools/check_submission.py`: kiểm manifest, ngân sách byte và ảnh đầu ra. |
+| `tools/` | `blind_score.py` ([chấm mù A/B](tools/BLIND_SCORING.md)), `blind-cloud/` (bản chấm mù chạy trên Cloudflare), `tracker/build.py` (tracker kết quả), `bundle.py` + `clic_notebook.py` (pipeline Kaggle cũ). |
+| `portable/` | Gói chuyển thí nghiệm MLIC++ sang máy khác ([hướng dẫn](portable/HUONG_DAN.md)). |
+| `tests/` | Test CPU, không cần GPU. |
+| `docs/` | [GC_HUONG_DAN.md](docs/GC_HUONG_DAN.md): hướng dẫn vận hành GC đầy đủ (cấu hình, theo dõi, đo trên L4, chấm mù, nộp, xử lý tình huống). |
+| `plans/` | Kế hoạch theo ngày. Bản hiện hành ở trên; các bản cũ giữ làm lịch sử. |
+| `reports/` | Báo cáo phân tích theo ngày, slide, hình. |
+| `results/` | Kết quả đo theo ngày (`results/<ngày>_<tên>/`). Chỉ commit `summary.md`/`README.md`, csv, json, log nhỏ và hình; checkpoint, bitstream, zip, recon và npz ở ngoài git. |
+| `refs/` | Ghi chú đọc code đối thủ, URL và commit các repo tham khảo. Bản clone nằm ở `refs/repos/` (không commit). |
+| `dist/` | SHA-256 của các gói đã phát hành. |
 
-## Quy trình
+## Môi trường
 
-**Mọi việc cần GPU đều chạy qua một script:** `experiments/pipeline.py`, đóng gói thành một file `clic27_run.py` bằng `python tools/bundle.py`.
+- **Python ≥ 3.10.** Phần lõi không cần torch: `pip install -e .` chỉ kéo `numpy` và `pillow`, đủ cho test entropy/submission/blind-scoring.
+- **Train và đo GC** cần torch 2.6.0 (cu124), `gcc` (build `_rans.so`) và các metric (`lpips`, `piq`, …). Cài đúng phiên bản đã kiểm:
+  ```bash
+  export GC_ROOT=/o/dia/lon/clic27    # env, cache, data, runs đều nằm dưới đây
+  bash scripts/gc/setup_env.sh        # theo scripts/gc/requirements-gc.lock
+  ```
+  Gói GC v3 trên A30 dùng `experiments/gc_v3/requirements.txt`; xem [hướng dẫn pha 1](experiments/gc_v3/HUONG_DAN.md), mục 1.
+- Các nhóm phụ thuộc khác trong `pyproject.toml`: `eval`, `ae`, `parity`, `dev`.
 
-1. Sửa code trong `src/` hoặc `experiments/`, chạy `python tests/test_*.py`, rồi commit.
-2. `python tools/bundle.py` ghi `clic27_run.py`, `clic27_run.ipynb`, `clic_qhat_bakeoff.ipynb` (notebook Kaggle) và `run_clic.sh` (máy GPU thuê) ra **ngoài repo**, vào `../clic27-artifacts/run/` (đổi bằng `--out`).
-3. Chạy `python clic27_run.py [stages] [--hours H]` trên Kaggle (bật GPU và Internet) hoặc trên máy GPU thuê.
-   - Không ghi stage thì chạy mặc định `check → qhat → bakeoff → pack`. Các stage `data`, `cache`, `s1`, `s1_eval`, `parity` là tùy chọn (chỉ dùng cho ứng viên S1).
-   - Chạy lại thì tự tiếp tục. Trên Kaggle, gắn Output của lần trước làm Input.
-   - `--dry-run` chỉ in ra các lệnh sẽ chạy.
-4. Giải nén `results.zip` vào `results/<ngày>_<tên>/`, commit `summary.md` và các file csv/json, rồi chuyển zip gốc sang `../clic27-artifacts/results/` (git bỏ qua mọi file `.zip`).
+## Train GC
 
+Một máy bất kỳ (chi tiết ở [docs/GC_HUONG_DAN.md](docs/GC_HUONG_DAN.md) và [scripts/gc/README.md](scripts/gc/README.md)):
 
-## Q̂ và so sánh base (bake-off)
-
-**Chấm mù bằng người:** [tool A/B trên trình duyệt](tools/BLIND_SCORING.md), có ảnh gốc, zoom/cuộn đồng bộ, lưu phiên và xuất phiếu CSV. Chạy thử: `python tools/blind_score.py demo --out results/blind-scoring-demo`, sau đó `python tools/blind_score.py serve --study results/blind-scoring-demo/study`.
-
-Thử nghiệm bổ sung: [MLIC++ trên 30 ảnh, 02/11/2026](reports/CLIC2027_MLICpp_full30_2026-11-02.md), kèm [hướng dẫn chạy trong môi trường riêng](experiments/mlicpp/README.md).
-
-Nghiên cứu ngày 05/11/2026: [pilot conditional/fixed](reports/MLICpp_innovation_pilot_2026-11-05.md), [cải thiện fixed và đối chứng cùng byte](reports/MLICpp_fixed_improvement_2026-11-05.md), [định hướng đóng góp cho CVPR/ICCV/ECCV/WACV](reports/MLICpp_top_venue_research_2026-11-05.md).
-
-[Pilot lượng tử hóa theo hình học decoder](reports/MLICpp_geometry_pilot_2026-11-05.md): đã train mạng dự đoán 1.000 bước và kiểm 256/256 bitstream trên 16 nguồn mới; chưa cải thiện RD so với uniform trong khoảng giao đã đo.
-
-Một lần chạy trên Kaggle (GPU T4 + Internet), tự tiếp tục khi chạy lại:
-
+```bash
+bash scripts/gc/run_e2e.sh configs/gc_full.json runs/full prefetch   # máy có Internet: tải data, crop reward, trọng số
+bash scripts/gc/run_e2e.sh configs/gc_smoke.json runs/smoke          # kiểm code
+bash scripts/gc/run_e2e.sh configs/gc_full.json runs/full            # đầy đủ: env data reward train encode package verify report diagnose
 ```
-python clic27_run.py qhat bakeoff --hours 11.5
+
+Mỗi stage tự bỏ qua phần đã xong; bị ngắt thì chạy lại đúng lệnh (train tiếp từ `last.pt`). Chạy riêng một stage train:
+
+```bash
+python -m clic27.gc.train --config $RUN/config.json --work $RUN/train --stage gan [--init X.pt]
 ```
 
-- **Q̂ đã có sẵn:** Q̂ v0 đã fit (`results/2026-10-06_qhat_v0/`). Để khỏi fit lại (~1.9 giờ), gắn thư mục đó làm Kaggle Input rồi chạy `python clic27_run.py bakeoff ...`; pipeline tự tìm `qhat_v0.json` trong work dir và các input.
-  **Luôn kiểm tra dòng `bakeoff: ... | Q-hat <đường dẫn>` trong log:** nếu là `None`, bộ chia bit lặng lẽ tối ưu theo −LPIPS thay vì Q̂.
-- **Checkpoint S1 lần 1** (`s1_out/last.pt`, λ 0.03–4, phủ 0.02–0.12 bpp) chỉ cần khi chạy ứng viên `s1res`. Lần 2 (`s1/last.pt`) chỉ tới 0.067 bpp nên không dùng. Ứng viên này đã thua xa trong bake-off 08/10.
-- `qhat`: lấy mẫu khoảng 16k câu hỏi từ dữ liệu chấm CLIC 2021/2022/2024, đọc crop thẳng từ zip trên mạng (không tải 46–135 GiB), fit Bradley–Terry. Ra `qhat/summary.md` và `qhat/qhat_v0.json`.
-- `bakeoff`: build VTM 23.8, tạo điểm vận hành cho VTM 4:2:0, VTM-SCC, DC-AE+S1+residual VTM, MS-ILLM, mbt2018-mean, CoD-Lite, refiner SD-Turbo, Cool-chic, DiT-IC, CRDR (ba ứng viên cuối chạy trong tiến trình Python riêng, code tải về `../<tên>` cạnh work dir); chia bit cho cả bộ ảnh theo Q̂ (quy hoạch động, đúng ngân sách byte). Ra `bakeoff/summary.md` và `bakeoff/crops/*.jpg`.
-- Chỉ chạy một phần: `--bakeoff-args="--cands msillm mbt"`; đổi cỡ mẫu Q̂: `--qhat-args="--n 2024t=8000"`.
-- VTM trên phiên chỉ có CPU (không tốn quota GPU): `python clic27_run.py bakeoff --bakeoff-step points --bakeoff-args="--cands vtmscc --only screen texture"`. `--only` nhận nhãn (`screen`, `texture`, `natural`) hoặc tiền tố tên ảnh; `--qps` đổi lưới QP.
-- Gộp nhiều session (mỗi session chạy một phần ứng viên): `python experiments/bakeoff/merge_sessions.py --out results/<ngày>_bakeoff_merged --qhat results/2026-10-06_qhat_v0/qhat_v0.json results/<session>/bakeoff ...`
+Trên server A30, GC v3 chạy bằng gói `experiments/gc_v3/` (`run_v3.sh`, `phase2/run_p2.sh`, `rdx/run_rdx.sh`), theo dõi bằng `status.sh` / `status_p2.py` / `status_rdx.py`.
+
+## Đo
+
+`experiments/gc_v3/measure.sh CKPT CONFIG WORK` đo một checkpoint đúng như khi nộp: xuất EMA → encode 30 ảnh ở 0,075 / 0,15 / 0,3 bpp (bản đồ chất lượng + knapsack theo byte thật) → đóng gói decoder → giải mã lại trong tiến trình mới (kiểm khớp bit) → Q̂ v0 và Elo ước lượng → đo tốc độ decoder. Tương đương với pipeline:
+
+```bash
+python -m clic27.gc.pipeline --config $RUN/pipeline.json --work $RUN --stages encode package verify report
+python -m clic27.gc.bench --decoder $RUN/package/decoder --bs $RUN/encode/bpp-0.15/bs.zip
+python -m clic27.gc.diagnose --work $RUN
+```
+
+Q̂ v0 khớp người chấm khoảng 81%, nên chênh lệch ≤ 15 Elo coi là nhiễu. Quyết định cuối cùng là **chấm mù bằng người**:
+
+```bash
+python -m clic27.gc.blind --ref <ảnh_gốc> --out study_in --budget 0.15 --run A=<dir> --run B=<dir>
+python tools/blind_score.py prepare --config study_in/config.json --out study
+python tools/blind_score.py serve --study study
+```
+
+File `private_manifest.json` của study chấm mù **không bao giờ được commit** (`.gitignore` đã chặn `results/blind-scoring*/`).
+
+## Đóng gói và nộp
+
+- `package` tạo `package/decoder/` và `decoder.zip` (`decode`, `decode_main.py`, `lib/`, `_rans.so` build sẵn, `model.pt` đã bỏ encoder) kèm SHA-256 trong `package.json`.
+- Kiểm trên L4 trước khi chốt: `bash scripts/gc/l4_verify.sh <decoder.zip> <bs.zip> <thư_mục_ảnh_gốc>` (container giới hạn 2 CPU, 12 GB RAM, không mạng; Dockerfile ở `clic/l4/Dockerfile.gc`).
+- `python clic/tools/check_submission.py` kiểm manifest, ngân sách byte và ảnh đầu ra.
+- Danh sách kiểm trước khi nộp: [docs/GC_HUONG_DAN.md](docs/GC_HUONG_DAN.md), mục 8.
+
+## Test
+
+```bash
+python -m unittest discover -s tests -v        # test kiểu unittest (submission, blind score, tracker, stream)
+python tests/test_entropy.py                   # test dạng script: entropy, dither, metrics, gc (gc cần torch)
+python tests/test_gc.py
+```
+
+Hoặc `pytest` (nhóm `dev`) chạy tất cả. Sửa bất kỳ thứ gì trong `src/clic27/entropy`, `src/clic27/gc/codec.py` hoặc `_rans.c` thì `test_entropy.py` và `test_gc.py` phải qua, vì bitstream phải khớp từng bit.
+
+**Format:** `ruff format .` và `ruff check .` (cấu hình trong `pyproject.toml`; `results/`, `refs/` và `experiments/gc_stepd/code_snapshot/` không bị format vì là hồ sơ).
+
+## Thử nghiệm cũ
+
+Giữ lại để đọc kết quả cũ, không còn phát triển:
+
+| Thư mục | Nội dung | Báo cáo |
+|---|---|---|
+| `experiments/pipeline.py`, `qhat/`, `bakeoff/`, `s1/`, `parity/`, `clic_b/`, `determinism/` | Pipeline Kaggle một file (`python tools/bundle.py` → `clic27_run.py`): fit Q̂ v0, bake-off các base, S1 trên latent DC-AE | `results/2026-10-*` |
+| `experiments/mlicpp/`, `portable/` | MLIC++ và các pilot quanh nó | `reports/MLICpp_*`, `results/2026-11-0*_mlicpp_*` |
+| `experiments/ditic_distill/`, `new_codecs/`, `elic/`, `perceptual/`, `l4_kit/`, `rating/` | DiT-IC, MS-ILLM, PULSE, AEIC, ELIC, OSCAR/OSDiff, bộ kiểm L4 | `reports/CLIC2027_*` |
+| `experiments/gc_backbone/`, `gc_entropy/`, `gc_stepd/` | GC v1/v2: ablation backbone, entropy, step D | `results/2026-11-2*_gc_*`, `plans/GC_v2_*` |
+
+`experiments/perceptual/score.py` vẫn được `measure.sh` của GC v3 dùng để tính Q̂.
 
 ## Dữ liệu và artifact lớn (ngoài repo)
 
-`../clic27-artifacts/` chứa những thứ không đưa vào git:
-- (ảnh DIV2K và latent không giữ lại: pipeline tự tải và cache lại khi cần)
-- `results/`: các zip từ Kaggle, ảnh recon của nhánh B, và **checkpoint S1** (không có bản sao nào khác, nên sao lưu):
-  - `results/s1/s1_out/last.pt`: lần 1, λ 0.03–4, dùng cho bake-off CLIC.
-  - `results/2026-10-03/s1/last.pt`: lần 2, λ 0.015–0.6.
-- `run/`: output của `tools/bundle.py`.
+Checkpoint, bitstream, gói decoder và dữ liệu train nằm trên server (`~/gcv3/gcv3_a30`, `~/stepd/data`) và trong `../clic27-artifacts/`. Mỗi thư mục `results/<ngày>_<tên>/` ghi rõ phần nào ở lại server.

@@ -3,12 +3,11 @@
 Packaged next to `lib/` (clic27.entropy + clic27.gc) and `model.pt` by clic27.gc.package; the `decode` shell
 script calls this file. Needs only python3 + torch + numpy + pillow (the CLIC devkit image has them).
 """
+
 from __future__ import annotations
 
 import argparse
-import io
 import json
-import os
 import sys
 import time
 import zipfile
@@ -19,7 +18,6 @@ HERE = Path(__file__).resolve().parent
 if (HERE / "lib").exists():
     sys.path.insert(0, str(HERE / "lib"))
 
-import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from PIL import Image  # noqa: E402
 
@@ -57,8 +55,12 @@ def main(argv=None):
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--ent-device")
     ap.add_argument("--report")
-    ap.add_argument("--ent-threads", type=int, default=2,
-                    help="images whose entropy decoding runs concurrently with the synthesis (engine B); 0 = serial")
+    ap.add_argument(
+        "--ent-threads",
+        type=int,
+        default=2,
+        help="images whose entropy decoding runs concurrently with the synthesis (engine B); 0 = serial",
+    )
     a = ap.parse_args(argv)
     t0 = time.perf_counter()
     torch.backends.cudnn.benchmark = False
@@ -74,8 +76,9 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     items = list(streams(inp))
-    overlap = a.ent_threads > 0 and a.device.startswith("cuda") and ent.startswith("cuda") \
-        and codec.EXACT["mode"] == "i8"
+    overlap = (
+        a.ent_threads > 0 and a.device.startswith("cuda") and ent.startswith("cuda") and codec.EXACT["mode"] == "i8"
+    )
     if overlap:
         # i8 integer convs never touch global cuDNN / TF32 flags, so entropy (own CUDA stream per thread) runs
         # while the main thread's synthesis uses cuDNN. Pin the mode process-wide so no thread's context exit
@@ -114,8 +117,9 @@ def main(argv=None):
                 torch.cuda.synchronize()
             t["total"] = time.perf_counter() - ts  # with overlap: wall time this image added on the main thread
             rows.append(dict(name=name, bytes=len(buf), **t))
-            futs.append(png.submit(lambda im, p: Image.fromarray(im).save(p, compress_level=1), img,
-                                   out / f"{name}.png"))
+            futs.append(
+                png.submit(lambda im, p: Image.fromarray(im).save(p, compress_level=1), img, out / f"{name}.png")
+            )
         for f in futs:
             f.result()
     rep = dict(images=len(rows), wall=time.perf_counter() - t0, entropy_device=ent, device=a.device, rows=rows)

@@ -11,9 +11,9 @@ boundary (the margin a cross-device difference has to beat).
     python ditic_check.py --q q3 --valid ~/clic/work_full_gpu/bakeoff/valid --n 6
 Run with the DiT-IC checkout importable (experiments/ditic_distill/common.py: DITIC_DIR).
 """
+
 import argparse
 import copy
-import math
 import sys
 import time
 import types
@@ -40,7 +40,9 @@ def record_decode(codec):
         idx = gc.build_indexes(sq)
         out = orig(self, gc, scales, means, mask, decoder, cdf, cdf_lengths, offsets)
         sym = self.sequeeze_with_mask(out, mask) - self.sequeeze_with_mask(means, mask)
-        self.log.append(dict(idx=idx.cpu().reshape(-1), sym=sym.round().cpu().reshape(-1), scale=sq.detach().cpu().reshape(-1)))
+        self.log.append(
+            dict(idx=idx.cpu().reshape(-1), sym=sym.round().cpu().reshape(-1), scale=sq.detach().cpu().reshape(-1))
+        )
         return out
 
     codec.decompress_group_with_mask = types.MethodType(wrapped, codec)
@@ -50,6 +52,7 @@ def chain_decompress(c, strings, shape):
     """LatentCodec.decompress up to y_hat: only what decides the rANS indexes (z_hat, h_s, the four context groups
     with their LRP). Runs in the codec's own dtype. Returns y_hat and the four groups' scales."""
     from compressai.ans import RansDecoder
+
     z_hat = c.entropy_bottleneck.decompress(strings[1], shape)
     cdf = c.gaussian_conditional.quantized_cdf.tolist()
     cdf_lengths = c.gaussian_conditional.cdf_length.reshape(-1).int().tolist()
@@ -92,12 +95,19 @@ def main():
     ap.add_argument("--q", default="q3")
     ap.add_argument("--valid", type=Path, required=True)
     ap.add_argument("--n", type=int, default=6)
-    ap.add_argument("--dtype", default="fp32", choices=["fp32", "fp64"],
-                    help="precision of the latent codec (the networks that set the entropy parameters) on both devices")
+    ap.add_argument(
+        "--dtype",
+        default="fp32",
+        choices=["fp32", "fp64"],
+        help="precision of the latent codec (the networks that set the entropy parameters) on both devices",
+    )
     ap.add_argument("--no-tf32", action="store_true", help="disable TF32 convolutions on the GPU")
     ap.add_argument("--devs", default="cpu,cuda", help="the two devices compared, e.g. cpu,cuda or cuda:0,cuda:1")
-    ap.add_argument("--time-split", action="store_true",
-                    help="also time the GPU decode split into the entropy chain (codec dtype) and the rest (fp32)")
+    ap.add_argument(
+        "--time-split",
+        action="store_true",
+        help="also time the GPU decode split into the entropy chain (codec dtype) and the rest (fp32)",
+    )
     a = ap.parse_args()
     if a.no_tf32:
         torch.backends.cudnn.allow_tf32 = False
@@ -111,9 +121,13 @@ def main():
     codec_gpu = copy.deepcopy(base).to(dev_b).eval()
     table = base.gaussian_conditional.scale_table.tolist()
     print(f"device A = {dev_a}, device B = {dev_b}", flush=True)
-    net.vae.enable_tiling(tile_sample_min_height=1024, tile_sample_min_width=1024,
-                          tile_sample_stride_height=896, tile_sample_stride_width=896)
-    for name in PICK[:a.n]:
+    net.vae.enable_tiling(
+        tile_sample_min_height=1024,
+        tile_sample_min_width=1024,
+        tile_sample_stride_height=896,
+        tile_sample_stride_width=896,
+    )
+    for name in PICK[: a.n]:
         p = next(a.valid.glob(f"{name}*.png"))
         x = np.asarray(Image.open(p).convert("RGB"))
         H, W = x.shape[:2]
@@ -129,45 +143,60 @@ def main():
             enc["gpu"] = codec_gpu.compress(latent.to(dev_b), latent2.to(dev_b))
         same_bits = enc["cpu"]["strings"] == enc["gpu"]["strings"]
         nbytes = {k: sum(len(s[0]) for s in v["strings"]) for k, v in enc.items()}
-        line = [f"{name} {H}x{W}: cpu/gpu bitstreams {'identical' if same_bits else 'DIFFER'} ({nbytes['cpu']} / {nbytes['gpu']} B)"]
+        line = [
+            f"{name} {H}x{W}: cpu/gpu bitstreams {'identical' if same_bits else 'DIFFER'} ({nbytes['cpu']} / {nbytes['gpu']} B)"
+        ]
         tdec = {}
         for src in ("cpu", "gpu"):
             res = {}
             for dev, codec in (("cpu", codec_cpu), ("gpu", codec_gpu)):
                 record_decode(codec)
-                torch.cuda.synchronize(); t0 = time.time()
+                torch.cuda.synchronize()
+                t0 = time.time()
                 with torch.no_grad():
                     out = codec.decompress(enc[src]["strings"], enc[src]["shape"])
-                torch.cuda.synchronize(); tdec[dev] = time.time() - t0
+                torch.cuda.synchronize()
+                tdec[dev] = time.time() - t0
                 res[dev] = (codec.log, [o.float().cpu() for o in out])
             lc, lg = res["cpu"][0], res["gpu"][0]
             idx_bad = sum(int((c["idx"] != g["idx"]).sum()) for c, g in zip(lc, lg))
             sym_bad = sum(int((c["sym"] != g["sym"]).sum()) for c, g in zip(lc, lg))
             n_sym = sum(c["idx"].numel() for c in lc)
-            rel = torch.cat([((c["scale"] - g["scale"]).abs() / c["scale"].abs().clamp_min(1e-6)) for c, g in zip(lc, lg)])
+            rel = torch.cat(
+                [((c["scale"] - g["scale"]).abs() / c["scale"].abs().clamp_min(1e-6)) for c, g in zip(lc, lg)]
+            )
             m = margin(torch.cat([c["scale"] for c in lc]), table)
             dmean = max(float((oc - og).abs().max()) for oc, og in zip(res["cpu"][1], res["gpu"][1]))
-            line.append(f"  stream from {src}: index mismatches {idx_bad}/{n_sym}, symbol mismatches {sym_bad}, "
-                        f"scale rel. diff max {float(rel.max()):.1e} (p99.9 {float(rel.quantile(0.999)):.1e}), "
-                        f"scales within 1e-4 / 1e-5 of a boundary: {int((m < 1e-4).sum())} / {int((m < 1e-5).sum())}, "
-                        f"max |decoded output cpu - gpu| {dmean:.2e} | codec decode cpu {tdec['cpu']:.2f} s gpu {tdec['gpu']:.2f} s")
+            line.append(
+                f"  stream from {src}: index mismatches {idx_bad}/{n_sym}, symbol mismatches {sym_bad}, "
+                f"scale rel. diff max {float(rel.max()):.1e} (p99.9 {float(rel.quantile(0.999)):.1e}), "
+                f"scales within 1e-4 / 1e-5 of a boundary: {int((m < 1e-4).sum())} / {int((m < 1e-5).sum())}, "
+                f"max |decoded output cpu - gpu| {dmean:.2e} | codec decode cpu {tdec['cpu']:.2f} s gpu {tdec['gpu']:.2f} s"
+            )
         if a.time_split:
             c32 = copy.deepcopy(codec_gpu).float()
             with torch.no_grad():
                 ref = codec_gpu.decompress(enc["gpu"]["strings"], enc["gpu"]["shape"])
                 for _ in range(2):  # the second pass is the one reported
-                    torch.cuda.synchronize(); t0 = time.time()
+                    torch.cuda.synchronize()
+                    t0 = time.time()
                     y_hat, scales = chain_decompress(codec_gpu, enc["gpu"]["strings"], enc["gpu"]["shape"])
-                    torch.cuda.synchronize(); t1 = time.time()
+                    torch.cuda.synchronize()
+                    t1 = time.time()
                     out = rest_decompress(c32, y_hat.float(), [sc.float() for sc in scales])
-                    torch.cuda.synchronize(); t2 = time.time()
+                    torch.cuda.synchronize()
+                    t2 = time.time()
             d = float((out[0] - ref[0].float()).abs().max())
-            line.append(f"  GPU decode split: entropy chain ({a.dtype}) {t1 - t0:.3f} s + rest (fp32) {t2 - t1:.3f} s; "
-                        f"mean output vs the all-{a.dtype} decode: max |diff| {d:.2e}")
+            line.append(
+                f"  GPU decode split: entropy chain ({a.dtype}) {t1 - t0:.3f} s + rest (fp32) {t2 - t1:.3f} s; "
+                f"mean output vs the all-{a.dtype} decode: max |diff| {d:.2e}"
+            )
             del c32
         print("\n".join(line), flush=True)
-    print(f"dtype {a.dtype} | cudnn.allow_tf32={torch.backends.cudnn.allow_tf32} matmul.allow_tf32={torch.backends.cuda.matmul.allow_tf32}",
-          flush=True)
+    print(
+        f"dtype {a.dtype} | cudnn.allow_tf32={torch.backends.cudnn.allow_tf32} matmul.allow_tf32={torch.backends.cuda.matmul.allow_tf32}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

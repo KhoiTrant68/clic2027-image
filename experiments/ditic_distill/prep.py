@@ -5,6 +5,7 @@ deployed) -> the DC-AE latent the decoder sees, cut to the image. Saved per imag
     python prep.py --q q3 --src ~/clic/work_full_gpu/bakeoff/valid --out ~/clic/distill/lat_q3/clic_val
 Resumes: images whose file exists are skipped.
 """
+
 import argparse
 import sys
 import time
@@ -39,8 +40,10 @@ def main():
         torch.save(dict(z=z.half().cpu(), H=x.shape[0], W=x.shape[1], bytes=nbytes, q=a.q), tmp)
         tmp.rename(a.out / f"{p.stem}.pt")
         if i % 25 == 0:
-            print(f"[{i + 1}/{len(todo)}] {p.stem} {tuple(z.shape)} {nbytes} B  {(time.time() - t0) / (i + 1):.1f} s/img",
-                  flush=True)
+            print(
+                f"[{i + 1}/{len(todo)}] {p.stem} {tuple(z.shape)} {nbytes} B  {(time.time() - t0) / (i + 1):.1f} s/img",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

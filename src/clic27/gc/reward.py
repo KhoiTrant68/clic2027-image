@@ -12,10 +12,10 @@ distance stays usable as a training loss and as the crop scorer of the allocator
     python -m clic27.gc.reward fetch --out DIR [--n 4000]   # crops of sampled questions -> DIR/crops, index.jsonl
     python -m clic27.gc.reward fit   --out DIR               # fit, held-out accuracy -> DIR/reward.pt, report.json
 """
+
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import math
 import random
@@ -38,6 +38,7 @@ class PrefDistance(nn.Module):
         super().__init__()
         import torchvision
         from torchvision.models.vgg import VGG16_Weights
+
         w = VGG16_Weights.IMAGENET1K_V1 if pretrained else None
         self.vgg = torchvision.models.vgg16(weights=w).features[: max(self.LAYERS) + 1].eval()
         for p in self.vgg.parameters():
@@ -46,7 +47,7 @@ class PrefDistance(nn.Module):
         self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
         self.w_raw = nn.ParameterList([nn.Parameter(torch.full((c,), -3.0)) for c in self.CH])  # softplus -> ~0.05
         self.wd_raw = nn.Parameter(torch.tensor([-3.0, -3.0]))
-        self.tau_raw = nn.Parameter(torch.tensor(-2.0))     # softplus -> tau ~ 0.13
+        self.tau_raw = nn.Parameter(torch.tensor(-2.0))  # softplus -> tau ~ 0.13
         self.alpha_raw = nn.Parameter(torch.tensor(2.0))
         k = torch.tensor([1.0, 4, 6, 4, 1])
         self.register_buffer("blur", (torch.outer(k, k) / 256).view(1, 1, 5, 5))
@@ -132,12 +133,14 @@ def _qhat_module():
     sys.path.insert(0, str(REPO / "experiments" / "qhat"))
     sys.path.insert(0, str(REPO / "src"))
     import qhat  # noqa: E402
+
     return qhat
 
 
 def fetch(a):
     """Download (range requests) the crops of n sampled questions per set into out/crops; write index.jsonl."""
     from PIL import Image
+
     q = _qhat_module()
     out = Path(a.out)
     (out / "crops").mkdir(parents=True, exist_ok=True)
@@ -153,6 +156,7 @@ def fetch(a):
             todo = [r for r in rows if (name, r["row"]) not in done]
             print(f"[fetch] {name}: {len(todo)} questions to fetch", flush=True)
             from concurrent.futures import ThreadPoolExecutor
+
             cache = {}
 
             def get(key):
@@ -165,8 +169,10 @@ def fetch(a):
 
             with ThreadPoolExecutor(a.threads) as pool:
                 for r, names in zip(todo, pool.map(lambda r: [get(r["o"]), get(r["a"]), get(r["b"])], todo)):
-                    fh.write(json.dumps(dict(set=name, row=r["row"], o=names[0], a=names[1], b=names[2],
-                                             ans=r["ans"])) + "\n")
+                    fh.write(
+                        json.dumps(dict(set=name, row=r["row"], o=names[0], a=names[1], b=names[2], ans=r["ans"]))
+                        + "\n"
+                    )
                     fh.flush()
 
 
@@ -179,6 +185,7 @@ class PairSet(torch.utils.data.Dataset):
 
     def _img(self, name):
         from PIL import Image
+
         return torch.from_numpy(np.array(Image.open(self.root / name).convert("RGB"))).permute(2, 0, 1).float() / 255
 
     def __getitem__(self, i):
@@ -206,15 +213,16 @@ def fit(a):
     m = PrefDistance().to(dev)
     params = [p for p in m.parameters() if p.requires_grad]
     opt = torch.optim.Adam(params, lr=a.lr)
-    dl = torch.utils.data.DataLoader(PairSet(out, tr, a.crop), batch_size=a.batch, shuffle=True, num_workers=4,
-                                     drop_last=len(tr) > a.batch)
+    dl = torch.utils.data.DataLoader(
+        PairSet(out, tr, a.crop), batch_size=a.batch, shuffle=True, num_workers=4, drop_last=len(tr) > a.batch
+    )
 
     def evaluate(rs):
         m.eval()
         ok = n = 0
         ll = 0.0
         with torch.no_grad():
-            for o, x, y, t in torch.utils.data.DataLoader(PairSet(out, rs, 10 ** 9), batch_size=1):
+            for o, x, y, t in torch.utils.data.DataLoader(PairSet(out, rs, 10**9), batch_size=1):
                 lg = m.logit_a(o.to(dev), x.to(dev), y.to(dev)).cpu()
                 ok += int((lg > 0).float().eq(t).sum())
                 ll += float(F.binary_cross_entropy_with_logits(lg, t, reduction="sum"))
@@ -238,8 +246,16 @@ def fit(a):
             if step >= a.steps:
                 break
     res = evaluate(te)
-    report = dict(train=len(tr), test=len(te), test_sets=sorted(test_sets), init=init, final=res,
-                  tau=m.tau.item(), alpha=m.alpha.item(), note="per-judgment accuracy on held-out questions")
+    report = dict(
+        train=len(tr),
+        test=len(te),
+        test_sets=sorted(test_sets),
+        init=init,
+        final=res,
+        tau=m.tau.item(),
+        alpha=m.alpha.item(),
+        note="per-judgment accuracy on held-out questions",
+    )
     # Keep the VGG features in the file (~60 MB): load_reward must reproduce fit-time scores offline.
     torch.save(dict(state_dict=m.state_dict(), report=report), out / "reward.pt")
     (out / "report.json").write_text(json.dumps(report, indent=2))

@@ -3,10 +3,10 @@
 Uses public author runtime; quality/timing from this compatibility environment
 is not claimed to reproduce their paper. Full-frame only; OOM is a failed point.
 """
+
 import argparse
 import hashlib
 import json
-import os
 import re
 from pathlib import Path
 import struct
@@ -31,6 +31,7 @@ def main():
     import numpy as np
     import torch
     from PIL import Image
+
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
     torch.backends.cuda.matmul.allow_tf32 = False
@@ -39,6 +40,7 @@ def main():
         runtime = a.root / "AFP_GIC/public_release/runtime"
         sys.path.insert(0, str(runtime))
         import eval_public_release as api
+
         config = api.load_infer_config(str(runtime / "config/afp_gic_release.yaml"), "cuda:0")
         weights = a.root / "weights/afp_gic_release.pth.tar"
         build, save = api.build_comp_model, api.img_utils.imwrite
@@ -48,7 +50,8 @@ def main():
         from src.models import build_comp_model
         from src.utils.options import BaseConfig
         from src.utils.img_utils import imwrite
-        import src  # registers model components
+        import src  # noqa: F401  registers model components
+
         cfg, txt, _ = BaseConfig._file2dict_yaml(str(runtime / "config/dc_vic_patchgan.yaml"))
         cfg.update(is_train=False, device="cuda:0")
         # Released DC-VIC checkpoint includes the complete frozen VQGAN too.
@@ -75,9 +78,16 @@ def main():
     model.codec_setup()
     model.eval()
     torch.cuda.synchronize()
-    meta = {"model": a.model, "torch": torch.__version__, "load_s": time.monotonic() - t0,
-            "runtime": str(runtime), "weights": str(weights), "qualities": a.qualities,
-            "full_frame": True, "seed": 0}
+    meta = {
+        "model": a.model,
+        "torch": torch.__version__,
+        "load_s": time.monotonic() - t0,
+        "runtime": str(runtime),
+        "weights": str(weights),
+        "qualities": a.qualities,
+        "full_frame": True,
+        "seed": 0,
+    }
     (a.out / "meta.json").write_text(json.dumps(meta, indent=2))
     files = sorted(a.data.glob("*.png"))
     files = [p for p in files if not a.only or any(p.name.startswith(s) for s in a.only)]
@@ -113,7 +123,7 @@ def main():
                         pos += 4
                         if size <= 0 or pos + size > len(data):
                             raise ValueError("Invalid stream length")
-                        parts.append(data[pos:pos + size])
+                        parts.append(data[pos : pos + size])
                         pos += size
                     assert pos == len(data) and len(parts) == 3
                     del encoded, tensor
@@ -126,11 +136,17 @@ def main():
                 y = np.array(Image.open(dst / p.name).convert("RGB"))
                 if y.shape != x.shape:
                     raise ValueError(f"Wrong output shape {y.shape} != {x.shape}")
-                row.update(status="ok", bytes=len(blob), pixels=h * w, bpp=8 * len(blob) / (h * w),
-                           encode_s=enc_s, decode_s=dec_s,
-                           peak_allocated_mib=torch.cuda.max_memory_allocated() / 2**20,
-                           peak_reserved_mib=torch.cuda.max_memory_reserved() / 2**20,
-                           stream_sha256=hashlib.sha256(blob).hexdigest())
+                row.update(
+                    status="ok",
+                    bytes=len(blob),
+                    pixels=h * w,
+                    bpp=8 * len(blob) / (h * w),
+                    encode_s=enc_s,
+                    decode_s=dec_s,
+                    peak_allocated_mib=torch.cuda.max_memory_allocated() / 2**20,
+                    peak_reserved_mib=torch.cuda.max_memory_reserved() / 2**20,
+                    stream_sha256=hashlib.sha256(blob).hexdigest(),
+                )
                 del reconstruction
             except torch.OutOfMemoryError as e:
                 row.update(status="oom_under_cap", error=str(e))

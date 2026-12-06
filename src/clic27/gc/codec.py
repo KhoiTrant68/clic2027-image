@@ -9,6 +9,7 @@ Encoder and decoder share `_entropy_pass`, so they derive the entropy parameters
 only the leaf callback differs (quantise + encode vs decode). Integer nets run on `ent_dev` with cuDNN disabled:
 with integers carried in float64 every partial sum is exact, so CPU and any CUDA GPU give identical tables.
 """
+
 from __future__ import annotations
 
 import struct
@@ -35,7 +36,7 @@ def qmap_cdf(R: int) -> np.ndarray:
     f = w * (rans.L // int(w.sum()))
     f[R] += rans.L - int(f.sum())
     cdf = np.zeros((1, 2 * R + 3), np.uint32)
-    cdf[0, 1:2 * R + 2] = np.cumsum(f)
+    cdf[0, 1 : 2 * R + 2] = np.cumsum(f)
     cdf[0, 2 * R + 2] = rans.L
     return cdf
 
@@ -47,7 +48,7 @@ def _put_blob(out: bytearray, blob: bytes):
 
 def _get_blob(buf: bytes, pos: int):
     n, pos = rans.get_varint(buf, pos)
-    return buf[pos:pos + n], pos + n
+    return buf[pos : pos + n], pos + n
 
 
 def _z_tables(model: GCodec, shape) -> np.ndarray:
@@ -122,30 +123,32 @@ def _entropy_pass(model: GCodec, z_q: torch.Tensor, cells: torch.Tensor, level: 
     if model.split:
         return _entropy_pass_split(model, z_q, cells, level, ent_dev, leaf, mu_dev or ent_dev)
     lv = torch.tensor([level], dtype=torch.long, device=ent_dev)  # on device: no H2D copy (host sync) per layer
-    lim = Y_CLAMP * 2 ** FRAC
+    lim = Y_CLAMP * 2**FRAC
     with _ent_ctx(ent_dev):
         hyp = model.h_s.forward_int(torch.clamp(z_q, -Z_CLAMP, Z_CLAMP).to(ent_dev, torch.float64), lv)
         _, _, hl, wl = hyp.shape
         pos = _pos(hl, wl)
-        qint = model.qmap_latent(cells, hl, wl).to(ent_dev, torch.float64) * 2 ** FRAC
+        qint = model.qmap_latent(cells, hl, wl).to(ent_dev, torch.float64) * 2**FRAC
         prev, outs = [], []
         for k, c in enumerate(model.slices):
             pa, pn = pos(c, 0, ent_dev), pos(c, 1, ent_dev)
             y_int = torch.zeros(1, c, hl, wl, dtype=torch.float64, device=ent_dev)
-            idx, mu = model.head.coding_params(model.ctx_a[k].forward_int(torch.cat([hyp, *prev, qint], 1), lv),
-                                               keep_device=True)
+            idx, mu = model.head.coding_params(
+                model.ctx_a[k].forward_int(torch.cat([hyp, *prev, qint], 1), lv), keep_device=True
+            )
             idx, mu = _gather(pa, idx, mu)
             _scatter(leaf(k, 0, idx.astype(np.int64), mu.astype(np.int64)), pa, y_int)
             ctx = torch.clamp(y_int, -lim, lim)
             if model.e1:
                 ctx = model.loc[k].forward_int(ctx, lv)
-            idx, mu = model.head.coding_params(model.ctx_n[k].forward_int(torch.cat([hyp, *prev, ctx, qint], 1), lv),
-                                               keep_device=True)
+            idx, mu = model.head.coding_params(
+                model.ctx_n[k].forward_int(torch.cat([hyp, *prev, ctx, qint], 1), lv), keep_device=True
+            )
             idx, mu = _gather(pn, idx, mu)
             _scatter(leaf(k, 1, idx.astype(np.int64), mu.astype(np.int64)), pn, y_int)
             outs.append(y_int)
             prev.append(torch.clamp(y_int, -lim, lim))
-    return torch.cat(outs, 1).float() / 2 ** FRAC
+    return torch.cat(outs, 1).float() / 2**FRAC
 
 
 @torch.no_grad()
@@ -155,15 +158,15 @@ def _entropy_pass_split(model: GCodec, z_q, cells, level, ent_dev, leaf, mu_dev)
     difference between the encoder machine and the L4 only moves y_hat by as much (stream decoding is unaffected)."""
     lv_i = torch.tensor([level], dtype=torch.long, device=ent_dev)
     lv_f = torch.tensor([level], dtype=torch.long, device=mu_dev)
-    lim = Y_CLAMP * 2 ** FRAC
+    lim = Y_CLAMP * 2**FRAC
     same = str(ent_dev) == str(mu_dev)
     with _ent_ctx(ent_dev):
         hyp = model.h_s.forward_int(torch.clamp(z_q, -Z_CLAMP, Z_CLAMP).to(ent_dev, torch.float64), lv_i)
         _, _, hl, wl = hyp.shape
         pos = _pos(hl, wl)
         qlat = model.qmap_latent(cells, hl, wl)
-        qint = qlat.to(ent_dev, torch.float64) * 2 ** FRAC
-        hyp_f = (hyp / 2 ** FRAC).to(mu_dev, torch.float32)
+        qint = qlat.to(ent_dev, torch.float64) * 2**FRAC
+        hyp_f = (hyp / 2**FRAC).to(mu_dev, torch.float32)
         qlat_f = qlat.to(mu_dev, torch.float32)
         ma_f = checkerboard(hl, wl, mu_dev)
         Yp, Qp, outs = [], [], []
@@ -189,7 +192,7 @@ def _entropy_pass_split(model: GCodec, z_q, cells, level, ent_dev, leaf, mu_dev)
             ctx_y = torch.clamp(yk * ma_f, -Y_CLAMP, Y_CLAMP)
             mu_n = model.mun[k](torch.cat([hyp_f, *Yp, model.mloc[k](ctx_y, lv_f), qlat_f], 1), lv_f)
             if model.split == "q":
-                ctx_q = model.sloc[k].forward_int(torch.clamp(q * 2 ** FRAC, -lim, lim), lv_i)
+                ctx_q = model.sloc[k].forward_int(torch.clamp(q * 2**FRAC, -lim, lim), lv_i)
                 idx_n = model.sigma_index(model.sn[k].forward_int(torch.cat([hyp, *Qp, ctx_q, qint], 1), lv_i))
             if same:
                 i_n, mn_np = _gather(pn, idx_n, mu_n)
@@ -200,14 +203,22 @@ def _entropy_pass_split(model: GCodec, z_q, cells, level, ent_dev, leaf, mu_dev)
             _scatter(qn + mn_np, pn_f, yk)
             outs.append(yk)
             Yp.append(torch.clamp(yk, -Y_CLAMP, Y_CLAMP))
-            Qp.append(torch.clamp(q * 2 ** FRAC, -lim, lim))
+            Qp.append(torch.clamp(q * 2**FRAC, -lim, lim))
     return torch.cat(outs, 1)
 
 
 # ---------------------------------------------------------------- encoder
 @torch.no_grad()
-def compress(model: GCodec, x01: torch.Tensor, level: int, beta_idx: int, cells: torch.Tensor | None = None,
-             ent_dev="cpu", y_s: torch.Tensor | None = None, return_recon_latent: bool = False):
+def compress(
+    model: GCodec,
+    x01: torch.Tensor,
+    level: int,
+    beta_idx: int,
+    cells: torch.Tensor | None = None,
+    ent_dev="cpu",
+    y_s: torch.Tensor | None = None,
+    return_recon_latent: bool = False,
+):
     """x01: (1, 3, H, W) in [0, 1] on the model device. cells: (1, 1, ch, cw) ints in [-R, R] or None (all 0).
     y_s: optional pre-computed (e.g. refined) scaled latent. Returns bytes (and y_hat_s if asked)."""
     model.eval()
@@ -241,12 +252,12 @@ def compress(model: GCodec, x01: torch.Tensor, level: int, beta_idx: int, cells:
     def leaf(k, p, idx, mu):
         c = model.slices[k]
         m = np.broadcast_to(ma if p == 0 else ~ma, (1, c, hl, wl)).ravel()
-        yk = y_np[:, starts[k]:starts[k + 1]].ravel()[m]
+        yk = y_np[:, starts[k] : starts[k + 1]].ravel()[m]
         if model.split:  # mu is the float mean; code the residual symbol
             q = np.round(yk - mu).astype(np.int64)
             blobs.append(rans_c.encode_values(q, idx, cdf_y, half_y))
             return q
-        q = np.round(yk - mu / 2 ** FRAC).astype(np.int64)
+        q = np.round(yk - mu / 2**FRAC).astype(np.int64)
         blobs.append(rans_c.encode_values(q, idx, cdf_y, half_y))
         return q * (1 << FRAC) + mu
 
@@ -312,8 +323,11 @@ def decompress(model: GCodec, buf: bytes, dev="cuda", ent_dev="cpu", synth_dtype
 def synthesize_image(model: GCodec, y_hat_s, hd, cells, dev="cuda", synth_dtype=torch.float16):
     """Decoded latent -> HxWx3 uint8 numpy."""
     lv = torch.tensor([hd["level"]], device=dev)
-    ctx = torch.autocast("cuda", dtype=synth_dtype) if (str(dev).startswith("cuda") and synth_dtype != torch.float32) \
+    ctx = (
+        torch.autocast("cuda", dtype=synth_dtype)
+        if (str(dev).startswith("cuda") and synth_dtype != torch.float32)
         else nullcontext()
+    )
     with ctx:
         x = model.synthesize(y_hat_s.to(dev), lv, torch.tensor([hd["beta"]], device=dev), cells.to(dev))
-    return (x[0, :, :hd["H"], :hd["W"]].float().clamp(0, 1) * 255).round().byte().permute(1, 2, 0).cpu().numpy()
+    return (x[0, :, : hd["H"], : hd["W"]].float().clamp(0, 1) * 255).round().byte().permute(1, 2, 0).cpu().numpy()

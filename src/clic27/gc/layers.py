@@ -1,4 +1,5 @@
 """Float building blocks for the analysis / synthesis transforms (decoder output need not be bit-exact)."""
+
 from __future__ import annotations
 
 import torch
@@ -129,8 +130,9 @@ class HyperAnalysis(nn.Module):
 
     def __init__(self, M, Z):
         super().__init__()
-        self.net = nn.Sequential(conv(M, Z, 3), nn.LeakyReLU(0.2, True), conv(Z, Z, 5, 2),
-                                 nn.LeakyReLU(0.2, True), conv(Z, Z, 5, 2))
+        self.net = nn.Sequential(
+            conv(M, Z, 3), nn.LeakyReLU(0.2, True), conv(Z, Z, 5, 2), nn.LeakyReLU(0.2, True), conv(Z, Z, 5, 2)
+        )
 
     def forward(self, y):
         return self.net(y)

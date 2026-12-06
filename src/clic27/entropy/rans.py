@@ -9,6 +9,7 @@ PREC <= 16. Stream: [u32 final state per lane][u16 words].
 
 Tables must be built once (float -> int) and then shipped as integers; see `tables.py`.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -23,6 +24,8 @@ def lanes_for(n: int) -> int:
     at 0.01-0.05 bpp (a Kodak image is ~1.5 KB), so small streams use few lanes; the decoder derives the
     same number from n. At most SYMS_PER_LANE steps keeps numpy decoding fast."""
     return max(1, min(MAX_LANES, -(-n // SYMS_PER_LANE)))
+
+
 L = 1 << 16
 MASK = (1 << PREC) - 1
 
@@ -68,15 +71,16 @@ def _search(cdf: np.ndarray, t: np.ndarray, slot: np.ndarray) -> np.ndarray:
         hi = np.where(open_ & ~ok, mid - 1, hi)
 
 
-def decode(data: bytes, tables: np.ndarray, cdf: np.ndarray, inv: np.ndarray | None = None,
-           n_lanes: int | None = None) -> np.ndarray:
+def decode(
+    data: bytes, tables: np.ndarray, cdf: np.ndarray, inv: np.ndarray | None = None, n_lanes: int | None = None
+) -> np.ndarray:
     """inv[t, slot] = symbol s with cdf[t, s] <= slot < cdf[t, s+1] (see `tables.inverse`);
     with inv=None a binary search over cdf is used instead (memory independent of the number of tables)."""
     t = np.asarray(tables, np.int64).ravel()
     n = t.size
     n_lanes = n_lanes or lanes_for(n)
-    x = np.frombuffer(data[:4 * n_lanes], "<u4").astype(np.uint64)
-    words = np.frombuffer(data[4 * n_lanes:], "<u2").astype(np.uint64)
+    x = np.frombuffer(data[: 4 * n_lanes], "<u4").astype(np.uint64)
+    words = np.frombuffer(data[4 * n_lanes :], "<u2").astype(np.uint64)
     out = np.empty(n, np.int64)
     pos = 0
     for k in range(-(-n // n_lanes)):
@@ -91,7 +95,7 @@ def decode(data: bytes, tables: np.ndarray, cdf: np.ndarray, inv: np.ndarray | N
         ren = xs < L
         r = int(ren.sum())
         if r:
-            xs[ren] = (xs[ren] << 16) | words[pos:pos + r]
+            xs[ren] = (xs[ren] << 16) | words[pos : pos + r]
             pos += r
         x[:m] = xs
         out[lo:hi] = s

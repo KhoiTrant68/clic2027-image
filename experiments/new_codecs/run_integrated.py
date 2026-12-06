@@ -3,6 +3,7 @@
 Never alters the baseline. Creates a fresh output directory, copies its cached
 metrics/points, runs actual PULSE coding, then scores and allocates the union.
 """
+
 import argparse
 import csv
 import json
@@ -22,8 +23,12 @@ def main():
     ap.add_argument("--qhat", type=Path, required=True)
     ap.add_argument("--codec-python", required=True)
     ap.add_argument("--metric-python", required=True)
-    ap.add_argument("--gpu-memory-guard", action="store_true", required=True,
-                    help="required: forward half-device guard to both GPU subprocesses")
+    ap.add_argument(
+        "--gpu-memory-guard",
+        action="store_true",
+        required=True,
+        help="required: forward half-device guard to both GPU subprocesses",
+    )
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
     (a.out / "points").mkdir()
@@ -38,19 +43,44 @@ def main():
         writer = csv.DictWriter(f, fields)
         writer.writeheader()
         writer.writerows(rows)
-    common = [str(a.repo / "experiments/bakeoff/bakeoff.py"), "PLACEHOLDER",
-              "--out", str(a.out), "--data", str(a.data), "--qhat", str(a.qhat)]
+    common = [
+        str(a.repo / "experiments/bakeoff/bakeoff.py"),
+        "PLACEHOLDER",
+        "--out",
+        str(a.out),
+        "--data",
+        str(a.data),
+        "--qhat",
+        str(a.qhat),
+    ]
     commands = []
-    for step, python in (("prepare", a.metric_python), ("points", a.codec_python),
-                         ("metrics", a.metric_python), ("allocate", a.metric_python),
-                         ("summary", a.metric_python)):
+    for step, python in (
+        ("prepare", a.metric_python),
+        ("points", a.codec_python),
+        ("metrics", a.metric_python),
+        ("allocate", a.metric_python),
+        ("summary", a.metric_python),
+    ):
         args = common.copy()
         args[1] = step
         if step in {"points", "metrics"}:
             args += ["--gpu-memory-guard"]
         if step == "points":
-            args += ["--cands", "pulse", "--defer-metrics", "--pulse-bundle", str(a.bundle),
-                     "--pulse-runtime", str(a.runtime), "--pulse-q", "0", "1", "2", "3", "4"]
+            args += [
+                "--cands",
+                "pulse",
+                "--defer-metrics",
+                "--pulse-bundle",
+                str(a.bundle),
+                "--pulse-runtime",
+                str(a.runtime),
+                "--pulse-q",
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+            ]
         command = [python, "-u", *args]
         commands.append(command)
         (a.out / "commands.json").write_text(json.dumps(commands, indent=2))

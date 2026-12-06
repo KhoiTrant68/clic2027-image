@@ -3,6 +3,7 @@
 Attribute names match diffusers so its state dicts load with strict=True. Numerics (dtype casts,
 eps, op order) follow the diffusers code; `experiments/parity/` checks outputs against diffusers.
 """
+
 from __future__ import annotations
 
 import torch
@@ -48,8 +49,14 @@ def get_activation(name: str) -> nn.Module:
 class GLUMBConv(nn.Module):
     """diffusers.models.transformers.sana_transformer.GLUMBConv."""
 
-    def __init__(self, in_channels: int, out_channels: int, expand_ratio: float = 4,
-                 norm_type: str | None = None, residual_connection: bool = True):
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        expand_ratio: float = 4,
+        norm_type: str | None = None,
+        residual_connection: bool = True,
+    ):
         super().__init__()
         hidden = int(expand_ratio * in_channels)
         self.norm_type = norm_type
@@ -58,7 +65,9 @@ class GLUMBConv(nn.Module):
         self.conv_inverted = nn.Conv2d(in_channels, hidden * 2, 1, 1, 0)
         self.conv_depth = nn.Conv2d(hidden * 2, hidden * 2, 3, 1, 1, groups=hidden * 2)
         self.conv_point = nn.Conv2d(hidden, out_channels, 1, 1, 0, bias=False)
-        self.norm = RMSNorm(out_channels, eps=1e-5, elementwise_affine=True, bias=True) if norm_type == "rms_norm" else None
+        self.norm = (
+            RMSNorm(out_channels, eps=1e-5, elementwise_affine=True, bias=True) if norm_type == "rms_norm" else None
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         residual = x

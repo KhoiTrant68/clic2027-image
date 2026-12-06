@@ -7,6 +7,7 @@ so teacher and student share that prefix and only the suffix is trained.
 
 Run on the server with the DiT-IC checkout importable (DITIC_DIR).
 """
+
 from __future__ import annotations
 
 import math
@@ -37,17 +38,21 @@ def load_ditic(q: str, device: str = "cuda"):
         def __init__(self, *a, **k):
             super().__init__()
 
-    for mod, attr, val in (("models.losses", "LPIPSWithDiscriminator", Unused),
-                           ("models.foundation_models", "aux_foundation_model", None)):
+    for mod, attr, val in (
+        ("models.losses", "LPIPSWithDiscriminator", Unused),
+        ("models.foundation_models", "aux_foundation_model", None),
+    ):
         sys.modules[mod] = types.ModuleType(mod)
         setattr(sys.modules[mod], attr, val)
     import diffusers  # noqa: F401  before the stub below: diffusers probes for peft when imported
+
     try:
         import peft  # noqa: F401  only used for LoRA training; the merged checkpoints never call it
     except ImportError:
         sys.modules["peft"] = types.ModuleType("peft")
         sys.modules["peft"].get_peft_model = sys.modules["peft"].LoraConfig = None
     from models.DiT_IC import Codec
+
     cfg = yaml.safe_load(open(DITIC_DIR / "configs" / "inference_merge.yaml"))["model"]["params"]
     cfg.update(dit_path=BASE, use_ema=True, use_merge=True, training=False)
     net = Codec(device, "Codec", **dict(cfg, codec_path=hf_hub_download(HF, f"{q}_merge_ema.pt")))
@@ -63,8 +68,12 @@ def ditic_latent(net, x_u8, dit_dtype=torch.bfloat16):
     H, W = x_u8.shape[:2]
     t = torch.from_numpy(x_u8.copy()).permute(2, 0, 1)[None].float().div(127.5).sub(1).cuda()
     t = F.pad(t, (0, (-W) % 256, 0, (-H) % 256), mode="reflect")
-    net.vae.enable_tiling(tile_sample_min_height=1024, tile_sample_min_width=1024,
-                          tile_sample_stride_height=896, tile_sample_stride_width=896)
+    net.vae.enable_tiling(
+        tile_sample_min_height=1024,
+        tile_sample_min_width=1024,
+        tile_sample_stride_height=896,
+        tile_sample_stride_width=896,
+    )
     o = net.compress(t)
     nbytes = sum(len(s[0]) for s in o["strings"])
     mean, logs, res, prompt = net.codec.decompress(o["strings"], o["shape"])
@@ -73,21 +82,34 @@ def ditic_latent(net, x_u8, dit_dtype=torch.bfloat16):
     dit = net.DiT.to(dit_dtype)
     ts = net.sched.base_scheduler.timesteps.expand(1) * dit.config.timestep_scale
     pred = dit(mean.to(dit_dtype), encoder_hidden_states=enc, timestep=ts.to(mean.device), return_dict=False)[0]
-    z = (net.sched.step(pred.float(), scale, net.timesteps, mean, return_dict=True) + res) / net.vae.config.scaling_factor
-    return z[:, :, :math.ceil(H / 32), :math.ceil(W / 32)], nbytes
+    z = (
+        net.sched.step(pred.float(), scale, net.timesteps, mean, return_dict=True) + res
+    ) / net.vae.config.scaling_factor
+    return z[:, :, : math.ceil(H / 32), : math.ceil(W / 32)], nbytes
 
 
 def build_student(teacher_decoder, channels=STUDENT_CHANNELS):
     """Student decoder: teacher's config with `channels` (the last three must be the teacher's); conv_in and
     up_blocks 3..5 copied from the teacher."""
     from diffusers.models.autoencoders.autoencoder_dc import Decoder
+
     t = teacher_decoder
     blocks = [type(b[-1]).__name__ for b in t.up_blocks]
     layers = [sum(1 for m in b if type(m).__name__ in ("ResBlock", "EfficientViTBlock")) for b in t.up_blocks]
-    s = Decoder(in_channels=3, latent_channels=t.conv_in.in_channels, attention_head_dim=32, block_type=tuple(blocks),
-                block_out_channels=tuple(channels), layers_per_block=tuple(layers),
-                qkv_multiscales=((), (), (), (5,), (5,), (5,)), norm_type="rms_norm", act_fn="silu",
-                upsample_block_type="interpolate", in_shortcut=t.in_shortcut, conv_act_fn="relu")
+    s = Decoder(
+        in_channels=3,
+        latent_channels=t.conv_in.in_channels,
+        attention_head_dim=32,
+        block_type=tuple(blocks),
+        block_out_channels=tuple(channels),
+        layers_per_block=tuple(layers),
+        qkv_multiscales=((), (), (), (5,), (5,), (5,)),
+        norm_type="rms_norm",
+        act_fn="silu",
+        upsample_block_type="interpolate",
+        in_shortcut=t.in_shortcut,
+        conv_act_fn="relu",
+    )
     s.conv_in.load_state_dict(t.conv_in.state_dict())
     for i in range(len(s.up_blocks)):
         if i not in TRAINED:
@@ -108,8 +130,9 @@ def load_student_weights(student, ck):
 def prefix(dec, z):
     """Decoder.forward up to the output of up_blocks[3] (512 ch at 1/8 resolution): shared by teacher and student."""
     if dec.in_shortcut:
-        h = dec.conv_in(z) + z.repeat_interleave(dec.in_shortcut_repeats, dim=1,
-                                                   output_size=z.shape[1] * dec.in_shortcut_repeats)
+        h = dec.conv_in(z) + z.repeat_interleave(
+            dec.in_shortcut_repeats, dim=1, output_size=z.shape[1] * dec.in_shortcut_repeats
+        )
     else:
         h = dec.conv_in(z)
     for i in reversed(range(len(dec.up_blocks))):
@@ -152,6 +175,7 @@ def res_forward_fast(self, x):
 
 def patch_resblocks(dec, forward):
     from diffusers.models.autoencoders.autoencoder_dc import ResBlock
+
     for m in dec.modules():
         if isinstance(m, ResBlock):
             m.forward = types.MethodType(forward, m)

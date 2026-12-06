@@ -5,6 +5,7 @@ ceilings). Also reports the DC-AE ceiling of each image, so the S1 points can be
 
     python eval_s1.py --ckpt s1_out/last.pt --dataset kodak --out s1_eval
 """
+
 from __future__ import annotations
 
 import argparse
@@ -70,8 +71,16 @@ def main():
             lat = ae.encode(t) * scaling
             ceil = ae.decode(lat / scaling)
         to_img = lambda y: y[0].clamp(-1, 1).add(1).mul(127.5).round().byte().permute(1, 2, 0).cpu().numpy()  # noqa: E731
-        rows.append(dict(name=p.stem, cfg="dcae_ceiling", px=H32 * W32, bpp=float("nan"), lat_mse=0.0,
-                         **perc.all(x, to_img(ceil))))
+        rows.append(
+            dict(
+                name=p.stem,
+                cfg="dcae_ceiling",
+                px=H32 * W32,
+                bpp=float("nan"),
+                lat_mse=0.0,
+                **perc.all(x, to_img(ceil)),
+            )
+        )
         for r in rates:
             t0 = time.time()
             blob = m.compress(lat, r, seed=r)
@@ -81,28 +90,55 @@ def main():
             t_dec = time.time() - t0
             with torch.no_grad():
                 img = to_img(ae.decode(lat_hat / scaling))
-            row = dict(name=p.stem, cfg=f"s1_r{r}", rate=r, px=H32 * W32, bytes=len(blob), bpp=len(blob) * 8 / (H32 * W32),
-                       lat_mse=float((lat_hat - lat).pow(2).mean()), t_enc=t_enc, t_dec_s1=t_dec, **perc.all(x, img))
+            row = dict(
+                name=p.stem,
+                cfg=f"s1_r{r}",
+                rate=r,
+                px=H32 * W32,
+                bytes=len(blob),
+                bpp=len(blob) * 8 / (H32 * W32),
+                lat_mse=float((lat_hat - lat).pow(2).mean()),
+                t_enc=t_enc,
+                t_dec_s1=t_dec,
+                **perc.all(x, img),
+            )
             rows.append(row)
             if args.save_images:
                 save(img, args.out / "img" / f"r{r}" / f"{p.stem}.png")
             print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()}, flush=True)
     write_csv(rows, args.out / "per_image.csv")
 
-    L = [f"# S1 trên {args.dataset} (bitstream thật)", "", f"checkpoint: `{args.ckpt}` (step {s.get('step')})", "",
-         "| cfg | bpp | latent MSE | PSNR (pooled) | MS-SSIM | LPIPS↓ | DISTS↓ |", "|---|---|---|---|---|---|---|"]
+    L = [
+        f"# S1 trên {args.dataset} (bitstream thật)",
+        "",
+        f"checkpoint: `{args.ckpt}` (step {s.get('step')})",
+        "",
+        "| cfg | bpp | latent MSE | PSNR (pooled) | MS-SSIM | LPIPS↓ | DISTS↓ |",
+        "|---|---|---|---|---|---|---|",
+    ]
     summ = {}
     for cfg in ["dcae_ceiling"] + [f"s1_r{r}" for r in rates]:
         rs = [r for r in rows if r["cfg"] == cfg]
         px = [r["px"] for r in rs]
         mean = lambda k: float(np.nanmean([r[k] for r in rs]))  # noqa: E731
-        summ[cfg] = dict(bpp=mean("bpp"), lat_mse=mean("lat_mse"), psnr=pooled_psnr([r["mse"] for r in rs], px),
-                         msssim=mean("msssim"), lpips=mean("lpips"), dists=mean("dists"))
+        summ[cfg] = dict(
+            bpp=mean("bpp"),
+            lat_mse=mean("lat_mse"),
+            psnr=pooled_psnr([r["mse"] for r in rs], px),
+            msssim=mean("msssim"),
+            lpips=mean("lpips"),
+            dists=mean("dists"),
+        )
         v = summ[cfg]
-        L.append(f"| {cfg} | {v['bpp']:.4f} | {v['lat_mse']:.4f} | {v['psnr']:.2f} | {v['msssim']:.4f} | "
-                 f"{v['lpips']:.4f} | {v['dists']:.4f} |")
-    L += ["", "S1 được train bằng MSE trên latent (latent_hat ≈ E[latent | bitstream]), nên ảnh mờ là đúng thiết kế; "
-          "bridge S2/S3 mới là phần khôi phục độ chân thực. Dòng `dcae_ceiling` là trần của backbone."]
+        L.append(
+            f"| {cfg} | {v['bpp']:.4f} | {v['lat_mse']:.4f} | {v['psnr']:.2f} | {v['msssim']:.4f} | "
+            f"{v['lpips']:.4f} | {v['dists']:.4f} |"
+        )
+    L += [
+        "",
+        "S1 được train bằng MSE trên latent (latent_hat ≈ E[latent | bitstream]), nên ảnh mờ là đúng thiết kế; "
+        "bridge S2/S3 mới là phần khôi phục độ chân thực. Dòng `dcae_ceiling` là trần của backbone.",
+    ]
     (args.out / "summary.json").write_text(json.dumps(summ, indent=1))
     (args.out / "summary.md").write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L))

@@ -11,6 +11,7 @@ Steps (each writes into --out):
 
 python b_analysis.py all --data data/valid --out b_out
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,7 +29,18 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # repo checkout without `pip install -e .`
 from clic27.eval.metrics import (  # noqa: E402  (load/save/... re-exported for b6_vtm_residual.py)
-    Perceptual, box_xyxy, cer, device, images, load, ocr_reader, read_boxes, read_csv, region_psnr, save, write_csv,
+    Perceptual,
+    box_xyxy,
+    cer,
+    device,
+    images,
+    load,
+    ocr_reader,
+    read_boxes,
+    read_csv,
+    region_psnr,
+    save,
+    write_csv,
 )
 
 DATA_URL = "https://dhldkwazkze5h.cloudfront.net/data/clic2025_image_test.zip"
@@ -71,21 +83,31 @@ def inventory(args):
         area = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in (box_xyxy(b, H, W, 0) for b, _, _ in det))
         text_frac = area / (H * W)
         screenish = (n_colors / (H * W) < 0.05 and flat > 0.3) or text_frac > 0.03
-        rows.append(dict(name=p.stem, H=H, W=W, pixels=H * W, n_colors=n_colors,
-                         colors_per_px=round(n_colors / (H * W), 4), flat_frac=round(flat, 3),
-                         sharp_edge_frac=round(sharp, 4), n_text_boxes=len(det),
-                         text_area_frac=round(text_frac, 4),
-                         label_suggested="screen" if screenish else "natural",
-                         label="",  # <- fill in by hand: natural / game / screen
-                         ))
+        rows.append(
+            dict(
+                name=p.stem,
+                H=H,
+                W=W,
+                pixels=H * W,
+                n_colors=n_colors,
+                colors_per_px=round(n_colors / (H * W), 4),
+                flat_frac=round(flat, 3),
+                sharp_edge_frac=round(sharp, 4),
+                n_text_boxes=len(det),
+                text_area_frac=round(text_frac, 4),
+                label_suggested="screen" if screenish else "natural",
+                label="",  # <- fill in by hand: natural / game / screen
+            )
+        )
         boxes[p.stem] = [[box_xyxy(b, H, W), t] for b, t, _ in det]
         print(rows[-1])
     total = sum(r["pixels"] for r in rows)
     budgets = {str(r): math.floor(r * total / 8) for r in RATES}
     args.out.mkdir(parents=True, exist_ok=True)
     write_csv(rows, args.out / "inventory.csv")
-    json.dump(dict(total_pixels=total, budgets_bytes=budgets, boxes=boxes),
-              open(args.out / "budgets.json", "w"), indent=1)
+    json.dump(
+        dict(total_pixels=total, budgets_bytes=budgets, boxes=boxes), open(args.out / "budgets.json", "w"), indent=1
+    )
     print("total pixels", total, "budgets (bytes)", budgets)
 
 
@@ -138,10 +160,28 @@ def hevc_at(src: Path, target_bytes: int, dst: Path):
         bs = Path(td) / "o.hevc"
 
         def enc(qp):
-            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-frames:v", "1",
-                            "-c:v", "libx265", "-pix_fmt", "yuv444p",
-                            "-x265-params", f"qp={qp}:keyint=1:log-level=error", "-f", "hevc", str(bs)],
-                           check=True)
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-i",
+                    str(src),
+                    "-frames:v",
+                    "1",
+                    "-c:v",
+                    "libx265",
+                    "-pix_fmt",
+                    "yuv444p",
+                    "-x265-params",
+                    f"qp={qp}:keyint=1:log-level=error",
+                    "-f",
+                    "hevc",
+                    str(bs),
+                ],
+                check=True,
+            )
             return bs.stat().st_size
 
         lo, hi, best = 0, 51, None
@@ -155,16 +195,18 @@ def hevc_at(src: Path, target_bytes: int, dst: Path):
             best = 51
         size = enc(best)
         dst.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(bs), "-pix_fmt", "rgb24", str(dst)],
-                       check=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(bs), "-pix_fmt", "rgb24", str(dst)], check=True)
     return best, size
 
 
 def recon(args):
     for cfg in ["dcae", "sdvae"]:
         ae_roundtrip(args, cfg)
-    if shutil.which("ffmpeg") is None or "libx265" not in subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout:
+    if (
+        shutil.which("ffmpeg") is None
+        or "libx265"
+        not in subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    ):
         print("WARNING: ffmpeg/libx265 missing -> no HEVC proxy")
         return
     log = []
@@ -226,12 +268,15 @@ def crops(args, size=256):
             cy, cx = H // 2, W // 2
         top = int(np.clip(cy - size // 2, 0, max(0, H - size)))
         left = int(np.clip(cx - size // 2, 0, max(0, W - size)))
-        panels = [("orig", x)] + [(c, load(args.out / "recon" / c / f"{p.stem}.png")) for c in cfgs
-                                  if (args.out / "recon" / c / f"{p.stem}.png").exists()]
+        panels = [("orig", x)] + [
+            (c, load(args.out / "recon" / c / f"{p.stem}.png"))
+            for c in cfgs
+            if (args.out / "recon" / c / f"{p.stem}.png").exists()
+        ]
         canvas = Image.new("RGB", (size * len(panels), size + 18), "white")
         d = ImageDraw.Draw(canvas)
         for i, (lab, a) in enumerate(panels):
-            canvas.paste(Image.fromarray(a[top:top + size, left:left + size]), (i * size, 18))
+            canvas.paste(Image.fromarray(a[top : top + size, left : left + size]), (i * size, 18))
             d.text((i * size + 4, 2), lab, fill="black")
         (args.out / "crops").mkdir(parents=True, exist_ok=True)
         canvas.save(args.out / "crops" / f"{p.stem}.png")
@@ -247,29 +292,41 @@ def summary(args):
     L = ["# Nhánh B: kết quả", ""]
 
     # CLIC-style dataset PSNR (MSE pooled, weighted by pixels)
-    L += ["## PSNR toàn tập theo cách CLIC (MSE gộp, trọng số theo số pixel)", "",
-          "Mốc so sánh trên leaderboard @0.075: HM 25.83, VTM 26.52, Vcoder (hạng 1) 23.99", "",
-          "| cfg | PSNR |", "|---|---|"]
+    L += [
+        "## PSNR toàn tập theo cách CLIC (MSE gộp, trọng số theo số pixel)",
+        "",
+        "Mốc so sánh trên leaderboard @0.075: HM 25.83, VTM 26.52, Vcoder (hạng 1) 23.99",
+        "",
+        "| cfg | PSNR |",
+        "|---|---|",
+    ]
     for c in cfgs:
         rs = [r for r in rows if r["cfg"] == c]
         px = [int(inv[r["name"]]["pixels"]) for r in rs]
         mse = sum(float(r["mse"]) * n for r, n in zip(rs, px)) / sum(px)
-        L.append(f"| {c} | {10 * math.log10(255 ** 2 / mse):.2f} |")
+        L.append(f"| {c} | {10 * math.log10(255**2 / mse):.2f} |")
 
     def mean(rs, k):
         v = [float(r[k]) for r in rs if r.get(k) not in (None, "")]
         return (sum(v) / len(v), len(v)) if v else (float("nan"), 0)
 
     for g in groups:
-        L += ["", f"## Nhóm: {g}", "", "| cfg | PSNR | MS-SSIM | LPIPS↓ | DISTS↓ | text PSNR | OCR CER↓ (n ảnh) |",
-              "|---|---|---|---|---|---|---|"]
+        L += [
+            "",
+            f"## Nhóm: {g}",
+            "",
+            "| cfg | PSNR | MS-SSIM | LPIPS↓ | DISTS↓ | text PSNR | OCR CER↓ (n ảnh) |",
+            "|---|---|---|---|---|---|---|",
+        ]
         for c in cfgs:
             rs = [r for r in rows if r["cfg"] == c and (g == "all" or lab(r["name"]) == g)]
             if not rs:
                 continue
             cer, n = mean(rs, "ocr_cer")
-            L.append(f"| {c} | {mean(rs, 'psnr')[0]:.2f} | {mean(rs, 'msssim')[0]:.4f} | {mean(rs, 'lpips')[0]:.4f} "
-                     f"| {mean(rs, 'dists')[0]:.4f} | {mean(rs, 'text_psnr')[0]:.2f} | {cer:.3f} ({n}) |")
+            L.append(
+                f"| {c} | {mean(rs, 'psnr')[0]:.2f} | {mean(rs, 'msssim')[0]:.4f} | {mean(rs, 'lpips')[0]:.4f} "
+                f"| {mean(rs, 'dists')[0]:.4f} | {mean(rs, 'text_psnr')[0]:.2f} | {cer:.3f} ({n}) |"
+            )
 
     # B3 decision helpers
     def m(cfg, k, grp):
@@ -284,10 +341,13 @@ def summary(args):
         c2 = m("dcae", "psnr", scr) >= m("hevc@0.3", "psnr", scr) + VTM_OFFSET - 1
         c3 = m("sdvae", "ocr_cer", scr) <= m("hevc@0.075", "ocr_cer", scr)
         c4 = m("dcae", "psnr", {"natural"}) < m("hevc@0.3", "psnr", {"natural"}) + VTM_OFFSET - 2
-        L += [f"- [screen/game] CER trần của DC-AE ≤ CER HEVC@0.075: **{c1}**",
-              f"- [screen/game] PSNR trần của DC-AE ≥ VTM@0.3 − 1 dB: **{c2}**",
-              f"- [screen/game] CER trần của f8 ≤ CER HEVC@0.075: **{c3}**",
-              f"- [natural] PSNR trần của DC-AE < VTM@0.3 − 2 dB (cần residual ở rate cao): **{c4}**", ""]
+        L += [
+            f"- [screen/game] CER trần của DC-AE ≤ CER HEVC@0.075: **{c1}**",
+            f"- [screen/game] PSNR trần của DC-AE ≥ VTM@0.3 − 1 dB: **{c2}**",
+            f"- [screen/game] CER trần của f8 ≤ CER HEVC@0.075: **{c3}**",
+            f"- [natural] PSNR trần của DC-AE < VTM@0.3 − 2 dB (cần residual ở rate cao): **{c4}**",
+            "",
+        ]
         if c1 and c2:
             L.append("→ **Không cần nhánh riêng**; chỉ cần phân bổ nhiều bit hơn cho ảnh có chữ (A3).")
         elif c3:
@@ -296,7 +356,10 @@ def summary(args):
             L.append("→ **Thêm mode SCC cổ điển** (VVC) cho ảnh màn hình.")
         if c4:
             L.append("→ **Ảnh tự nhiên ở 0.15–0.3 bpp cần đường residual**.")
-    L += ["", "*Chú ý: `label` trong inventory.csv cần được xác nhận bằng mắt. Nhãn hiện tại có thể chỉ là nhãn gợi ý tự động.*"]
+    L += [
+        "",
+        "*Chú ý: `label` trong inventory.csv cần được xác nhận bằng mắt. Nhãn hiện tại có thể chỉ là nhãn gợi ý tự động.*",
+    ]
     (args.out / "summary.md").write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L))
 

@@ -1,4 +1,5 @@
 """Conditional multi-scale PatchGAN discriminator (HiFiC-style: conditioned on the decoded latent)."""
+
 from __future__ import annotations
 
 import torch
@@ -13,10 +14,14 @@ class PatchD(nn.Module):
         self.proj = nn.Conv2d(M, cond_ch, 1)
         w = width
         self.net = nn.Sequential(
-            sn(nn.Conv2d(3 + cond_ch, w, 4, 2, 1)), nn.LeakyReLU(0.2, True),
-            sn(nn.Conv2d(w, 2 * w, 4, 2, 1)), nn.LeakyReLU(0.2, True),
-            sn(nn.Conv2d(2 * w, 4 * w, 4, 2, 1)), nn.LeakyReLU(0.2, True),
-            sn(nn.Conv2d(4 * w, 8 * w, 4, 1, 1)), nn.LeakyReLU(0.2, True),
+            sn(nn.Conv2d(3 + cond_ch, w, 4, 2, 1)),
+            nn.LeakyReLU(0.2, True),
+            sn(nn.Conv2d(w, 2 * w, 4, 2, 1)),
+            nn.LeakyReLU(0.2, True),
+            sn(nn.Conv2d(2 * w, 4 * w, 4, 2, 1)),
+            nn.LeakyReLU(0.2, True),
+            sn(nn.Conv2d(4 * w, 8 * w, 4, 1, 1)),
+            nn.LeakyReLU(0.2, True),
             nn.Conv2d(8 * w, 1, 3, 1, 1),
         )
 
@@ -35,7 +40,7 @@ class MultiScaleD(nn.Module):
     def forward(self, x, y_hat):
         out = []
         for i, d in enumerate(self.ds):
-            xi = x if i == 0 else F.avg_pool2d(x, 2 ** i)
+            xi = x if i == 0 else F.avg_pool2d(x, 2**i)
             out.append(d(xi, y_hat.detach()))
         return out
 

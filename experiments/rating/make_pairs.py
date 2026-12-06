@@ -5,6 +5,7 @@ import csv, json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
+
 root = Path.home() / "clic"
 merge, out = root / "work_merge_1010_v0", Path(sys.argv[1])
 (out / "img").mkdir(parents=True, exist_ok=True)
@@ -22,17 +23,30 @@ for i, n in enumerate(names):
     while len(got) < 3:
         for _ in range(50):  # skip near-flat crops (e.g. pure black): nothing to judge there
             y, x = int(rng.integers(0, H - S + 1)), int(rng.integers(0, W - S + 1))
-            if ref[y:y + S, x:x + S].std() > 6 and all(abs(y - yy) > S // 2 or abs(x - xx) > S // 2 for yy, xx in got):
+            if ref[y : y + S, x : x + S].std() > 6 and all(
+                abs(y - yy) > S // 2 or abs(x - xx) > S // 2 for yy, xx in got
+            ):
                 break
         got.append((y, x))
     for j, (y, x) in enumerate(got):
         pid = f"p{len(pairs):02d}"
-        sprite = np.concatenate([a[y:y + S, x:x + S] for a in (ref, rec["msillm"], rec["ditic"])], 1)
+        sprite = np.concatenate([a[y : y + S, x : x + S] for a in (ref, rec["msillm"], rec["ditic"])], 1)
         Image.fromarray(sprite).save(out / "img" / f"{pid}.webp", lossless=True, method=6)
         px = H * W
-        pairs.append(dict(id=pid, image=n[:8], label=labels.get(n[:8], "natural"), x=x, y=y,
-                          msillm=dict(key=alloc[("msillm", n)]["key"], bpp=round(int(alloc[("msillm", n)]["bytes"]) * 8 / px, 4)),
-                          ditic=dict(key=alloc[("ditic", n)]["key"], bpp=round(int(alloc[("ditic", n)]["bytes"]) * 8 / px, 4))))
-json.dump(dict(rate=0.075, crop=S, order=["original", "msillm", "ditic"], allocation="Q-hat v0, 2026-10-10", pairs=pairs),
-          open(out / "pairs.json", "w"), indent=1)
+        pairs.append(
+            dict(
+                id=pid,
+                image=n[:8],
+                label=labels.get(n[:8], "natural"),
+                x=x,
+                y=y,
+                msillm=dict(key=alloc[("msillm", n)]["key"], bpp=round(int(alloc[("msillm", n)]["bytes"]) * 8 / px, 4)),
+                ditic=dict(key=alloc[("ditic", n)]["key"], bpp=round(int(alloc[("ditic", n)]["bytes"]) * 8 / px, 4)),
+            )
+        )
+json.dump(
+    dict(rate=0.075, crop=S, order=["original", "msillm", "ditic"], allocation="Q-hat v0, 2026-10-10", pairs=pairs),
+    open(out / "pairs.json", "w"),
+    indent=1,
+)
 print(len(pairs), "pairs")

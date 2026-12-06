@@ -8,6 +8,7 @@
 
 python parity.py all
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,16 +30,21 @@ from clic27.entropy.models import DiscretePrior, GaussianConditional, ScaleMeanH
 from clic27.nn.dcae import DCAE  # noqa: E402
 from clic27.nn.sana import SanaDiT  # noqa: E402
 
-SANA = {"0.6B": "Efficient-Large-Model/Sana_600M_1024px_diffusers",
-        "1.6B": "Efficient-Large-Model/Sana_1600M_1024px_diffusers"}
+SANA = {
+    "0.6B": "Efficient-Large-Model/Sana_600M_1024px_diffusers",
+    "1.6B": "Efficient-Large-Model/Sana_1600M_1024px_diffusers",
+}
 KODAK = "http://r0k.us/graphics/kodak/kodak/kodim23.png"
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def diff(a, b):
     a, b = a.float().cpu(), b.float().cpu()
-    return dict(max_abs=float((a - b).abs().max()), rel=float((a - b).norm() / (b.norm() + 1e-12)),
-                bit_exact=bool(torch.equal(a, b)))
+    return dict(
+        max_abs=float((a - b).abs().max()),
+        rel=float((a - b).norm() / (b.norm() + 1e-12)),
+        bit_exact=bool(torch.equal(a, b)),
+    )
 
 
 def save(out, key, val):
@@ -67,6 +73,7 @@ def kodak_tensor():
     from io import BytesIO
 
     from PIL import Image
+
     img = np.asarray(Image.open(BytesIO(urllib.request.urlopen(KODAK).read())).convert("RGB"))
     return torch.from_numpy(img).permute(2, 0, 1)[None].float().div(127.5).sub(1)
 
@@ -79,6 +86,7 @@ def dcae(args):
 
 def _dcae(args):
     from diffusers import AutoencoderDC
+
     ref = AutoencoderDC.from_pretrained(SANA["1.6B"], subfolder="vae", torch_dtype=torch.float32).to(DEV).eval()
     ours = DCAE.from_pretrained(SANA["1.6B"], "vae").to(DEV)
     x = kodak_tensor().to(DEV)  # 1x3x512x768
@@ -108,8 +116,11 @@ def _dcae(args):
                 for _ in range(3):
                     y16 = h.decode(zr.half())
                 torch.cuda.synchronize()
-                save(args.out, "dcae/fp16", dict(decode_s=(time.time() - t0) / 3, **diff(y16, y32),
-                                                 finite=bool(torch.isfinite(y16).all())))
+                save(
+                    args.out,
+                    "dcae/fp16",
+                    dict(decode_s=(time.time() - t0) / 3, **diff(y16, y32), finite=bool(torch.isfinite(y16).all())),
+                )
     del ref, ours
     gc.collect()
     torch.cuda.empty_cache()
@@ -118,6 +129,7 @@ def _dcae(args):
 # ---------------------------------------------------------------- SANA DiT
 def dit(args):
     from diffusers import SanaTransformer2DModel
+
     for name, dtype in (("0.6B", torch.float32), ("1.6B", torch.float16)):
         with guarded(args.out, f"dit/{name}_{str(dtype).split('.')[-1]}"):
             _dit_one(args, SanaTransformer2DModel, name, dtype)
@@ -149,8 +161,10 @@ def _dit_one(args, SanaTransformer2DModel, name, dtype):
 def make_hs(M=320, N=192, mu_frac=4):
     """A Ballé-style hyper-synthesis with integer layers: z (int) -> [scale acc, mean acc]."""
     net = IntSequential(
-        Up2(), QConv2d(N, N, 5, in_frac=0, out_frac=7),
-        Up2(), QConv2d(N, 288, 5, in_frac=7, out_frac=7),
+        Up2(),
+        QConv2d(N, N, 5, in_frac=0, out_frac=7),
+        Up2(),
+        QConv2d(N, 288, 5, in_frac=7, out_frac=7),
         QConv2d(288, 2 * M, 3, in_frac=7, act=None),
     )
     return net, ScaleMeanHead(net[-1].acc_frac, mu_frac)
@@ -189,17 +203,20 @@ def _entropy(args):
     idx_e, mu_e = head.coding_params(acc_gpu)
     idx_d, mu_d = head.coding_params(acc_cpu)
     sigma = torch.from_numpy(tables.scale_table()[idx_e.numpy()])
-    y = torch.randn(idx_e.shape, dtype=torch.float64) * sigma + mu_e.double() / 2 ** mu_frac
+    y = torch.randn(idx_e.shape, dtype=torch.float64) * sigma + mu_e.double() / 2**mu_frac
     zb = prior.compress(z)
     yb = gcond.compress(y.float(), idx_e, mu_e, mu_frac)
     z_dec = prior.decompress(zb, tuple(z.shape))
     y_dec, _ = gcond.decompress(yb, idx_d, mu_d, mu_frac)
     y32 = y.float().double()  # the encoder sees float32 y
-    y_ref = torch.round(y32 - mu_e.double() / 2 ** mu_frac) + mu_e.double() / 2 ** mu_frac
+    y_ref = torch.round(y32 - mu_e.double() / 2**mu_frac) + mu_e.double() / 2**mu_frac
     ok = torch.equal(z_dec, z) and torch.equal(y_dec.double(), y_ref)
-    _, bits = GaussianConditional.bits(y.float(), sigma.float(), mu_e.float() / 2 ** mu_frac, training=False)
-    save(args.out, "entropy/roundtrip", dict(ok=bool(ok), bytes_y=len(yb), bytes_z=len(zb),
-                                              ideal_bytes_y=float(bits.sum() / 8), n_y=int(y.numel())))
+    _, bits = GaussianConditional.bits(y.float(), sigma.float(), mu_e.float() / 2**mu_frac, training=False)
+    save(
+        args.out,
+        "entropy/roundtrip",
+        dict(ok=bool(ok), bytes_y=len(yb), bytes_z=len(zb), ideal_bytes_y=float(bits.sum() / 8), n_y=int(y.numel())),
+    )
 
 
 # ---------------------------------------------------------------- summary
@@ -218,8 +235,12 @@ CHECKS = [  # key, field, threshold, meaning
 
 def summary(args):
     rep = json.loads((args.out / "report.json").read_text())
-    L = ["# Parity: clic27.nn / clic27.entropy so với diffusers và giữa các thiết bị", "",
-         "| kiểm tra | giá trị | ngưỡng | kết quả |", "|---|---|---|---|"]
+    L = [
+        "# Parity: clic27.nn / clic27.entropy so với diffusers và giữa các thiết bị",
+        "",
+        "| kiểm tra | giá trị | ngưỡng | kết quả |",
+        "|---|---|---|---|",
+    ]
     for key, field, thr, desc in CHECKS:
         if key not in rep:
             L.append(f"| {desc} (`{key}`) | – | – | CHƯA CHẠY |")
@@ -229,8 +250,11 @@ def summary(args):
             continue
         v = rep[key][field]
         ok = (v == thr) if isinstance(thr, bool) else (v <= thr)
-        L.append(f"| {desc} (`{key}`) | {v:.3g} | {thr} | {'PASS' if ok else 'FAIL'} |" if not isinstance(v, bool)
-                 else f"| {desc} (`{key}`) | {v} | {thr} | {'PASS' if ok else 'FAIL'} |")
+        L.append(
+            f"| {desc} (`{key}`) | {v:.3g} | {thr} | {'PASS' if ok else 'FAIL'} |"
+            if not isinstance(v, bool)
+            else f"| {desc} (`{key}`) | {v} | {thr} | {'PASS' if ok else 'FAIL'} |"
+        )
     for k in ("dcae/decode_2048x1360_fp32_s", "entropy/acc_bound_log2", "entropy/roundtrip"):
         if k in rep:
             L.append(f"\n`{k}`: {rep[k]}")
@@ -244,7 +268,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("parity_out"))
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    for s in (["dcae", "dit", "entropy", "summary"] if args.step == "all" else [args.step]):
+    for s in ["dcae", "dit", "entropy", "summary"] if args.step == "all" else [args.step]:
         print(f"===== {s}")
         globals()[s](args)
 

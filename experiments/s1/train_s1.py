@@ -7,6 +7,7 @@
 Loss per sample: bpp + lambda[r] * MSE(latent_hat, latent), r ~ U{0..n_rates-1}, latents scaled by the DC-AE
 scaling factor (~unit variance). bpp counts y and z bits over the crop's pixels (crop latent h*w*32*32).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,7 @@ class LatentCrops:
             a = self.arrs[self.rng.integers(len(self.arrs))]
             y = self.rng.integers(a.shape[1] - self.crop + 1)
             x = self.rng.integers(a.shape[2] - self.crop + 1)
-            out[i] = a[:, y:y + self.crop, x:x + self.crop]
+            out[i] = a[:, y : y + self.crop, x : x + self.crop]
         return torch.from_numpy(out) * SCALING
 
     def val_items(self, n: int = 8):
@@ -73,6 +74,7 @@ def selftest(args):
             est = m(lat, torch.tensor([r], device=dev))
             # what the encoder expects the decoder to reconstruct: q - u with the shared dither, through g_s
             from clic27.entropy import dither
+
             x, (h, w) = m._pad(lat)
             gain = m.gain(torch.tensor([r], device=dev))
             y_r = (m.g_a(x) * gain).double().cpu().numpy()
@@ -80,15 +82,20 @@ def selftest(args):
             y_hat = torch.from_numpy(np.round(y_r + u) - u).float().to(dev)
             expect = m.g_s(y_hat / gain)[..., :h, :w].cpu()
         bits_est = float(est["bits_y"] + est["bits_z"])
-        res[r] = dict(bytes=len(blob), est_bytes=bits_est / 8, shape_ok=tuple(out_cpu.shape) == tuple(lat.shape),
-                      decode_equals_encoder_view=bool(torch.equal(out_dev, expect)),
-                      cpu_vs_dev_max_abs=float((out_cpu - out_dev).abs().max()))
+        res[r] = dict(
+            bytes=len(blob),
+            est_bytes=bits_est / 8,
+            shape_ok=tuple(out_cpu.shape) == tuple(lat.shape),
+            decode_equals_encoder_view=bool(torch.equal(out_dev, expect)),
+            cpu_vs_dev_max_abs=float((out_cpu - out_dev).abs().max()),
+        )
         print(r, res[r])
-    ok = all(v["shape_ok"] and v["decode_equals_encoder_view"] and v["cpu_vs_dev_max_abs"] < 1e-3
-             for v in res.values())
+    ok = all(v["shape_ok"] and v["decode_equals_encoder_view"] and v["cpu_vs_dev_max_abs"] < 1e-3 for v in res.values())
     print("SELFTEST", "PASS" if ok else "FAIL")
     Path(args.out).mkdir(parents=True, exist_ok=True)
-    (Path(args.out) / "selftest.json").write_text(json.dumps(dict(ok=ok, **{str(k): v for k, v in res.items()}), indent=1))
+    (Path(args.out) / "selftest.json").write_text(
+        json.dumps(dict(ok=ok, **{str(k): v for k, v in res.items()}), indent=1)
+    )
 
 
 # ---------------------------------------------------------------- train
@@ -134,8 +141,13 @@ def train(args):
             n = acc["n"].clamp_min(1)
             row = dict(step=step, lr=lr, bpp=(acc["bpp"] / n).tolist(), mse=(acc["mse"] / n).tolist())
             log.append(row)
-            print(f"step {step}  lr {lr:.2e}  bpp " + " ".join(f"{v:.4f}" for v in row["bpp"])
-                  + "  mse " + " ".join(f"{v:.3f}" for v in row["mse"]), flush=True)
+            print(
+                f"step {step}  lr {lr:.2e}  bpp "
+                + " ".join(f"{v:.4f}" for v in row["bpp"])
+                + "  mse "
+                + " ".join(f"{v:.3f}" for v in row["mse"]),
+                flush=True,
+            )
             acc = {k: torch.zeros_like(v) for k, v in acc.items()}
         if step % args.save_every == 0:
             save(m, opt, step, log, args, out)
@@ -145,8 +157,15 @@ def train(args):
 
 def save(m, opt, step, log, args, out: Path):
     m.prepare_coding()
-    s = dict(model=m.state_dict(), opt=opt.state_dict(), step=step, log=log, config=m.config,
-             lambdas=list(args.lambdas), scaling=SCALING)
+    s = dict(
+        model=m.state_dict(),
+        opt=opt.state_dict(),
+        step=step,
+        log=log,
+        config=m.config,
+        lambdas=list(args.lambdas),
+        scaling=SCALING,
+    )
     torch.save(s, out / "last.pt.tmp")
     (out / "last.pt.tmp").replace(out / "last.pt")
     (out / "log.json").write_text(json.dumps(dict(config=m.config, lambdas=list(args.lambdas), log=log), indent=1))

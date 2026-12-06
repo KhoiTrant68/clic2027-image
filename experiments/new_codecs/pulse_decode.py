@@ -1,4 +1,5 @@
 """Standalone offline decoder shipped in the PULSE research deployment package."""
+
 import argparse
 import hashlib
 import json
@@ -24,6 +25,7 @@ def main():
     # Refuse any Python TCP connection, including accidental checkpoint downloads.
     def offline(*args, **kwargs):
         raise RuntimeError("Network access disabled in offline decoder")
+
     socket.socket.connect = offline
     socket.socket.connect_ex = offline
     socket.create_connection = offline
@@ -39,6 +41,7 @@ def main():
     sys.path.insert(0, str(root))
     sys.path.insert(0, str(root / "runtime"))
     from half_vram import install
+
     stop = install(a.report.with_suffix(".vram.jsonl"))
     import torch
     from codec.checkpoint import load_model
@@ -46,6 +49,7 @@ def main():
     from codec.images import to_uint8
     from PIL import Image
     from pulse_codec import unpack
+
     configure_runtime("cuda:0", 2)
     load_start = time.perf_counter()
     model = load_model(root / "weights", "cuda:0")
@@ -67,16 +71,32 @@ def main():
         # Decoded PNG bytes are not compressed-stream rate. Avoid spending most
         # of the decode budget on lossless output recompression (35 s/30 images).
         Image.fromarray(pixels).save(a.output / (p.stem + ".png"), compress_level=0)
-        records.append(dict(name=p.stem, width=w, height=h, bytes=p.stat().st_size,
-                            read_s=read_s, decode_s=ms / 1000,
-                            write_s=time.perf_counter() - t0))
+        records.append(
+            dict(
+                name=p.stem,
+                width=w,
+                height=h,
+                bytes=p.stat().st_size,
+                read_s=read_s,
+                decode_s=ms / 1000,
+                write_s=time.perf_counter() - t0,
+            )
+        )
         del reconstruction
-    report = dict(n=len(files), torch=torch.__version__, network="Python TCP disabled", png_compress_level=0,
-                  verify_s=verified-started, load_s=load_s,
-                  loop_s=time.perf_counter()-loop_start, inside_process_s=time.perf_counter()-started,
-                  peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-                  peak_allocated_mib=torch.cuda.max_memory_allocated()/2**20,
-                  peak_reserved_mib=torch.cuda.max_memory_reserved()/2**20, images=records)
+    report = dict(
+        n=len(files),
+        torch=torch.__version__,
+        network="Python TCP disabled",
+        png_compress_level=0,
+        verify_s=verified - started,
+        load_s=load_s,
+        loop_s=time.perf_counter() - loop_start,
+        inside_process_s=time.perf_counter() - started,
+        peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        peak_allocated_mib=torch.cuda.max_memory_allocated() / 2**20,
+        peak_reserved_mib=torch.cuda.max_memory_reserved() / 2**20,
+        images=records,
+    )
     a.report.write_text(json.dumps(report, indent=2))
     stop.set()
     print(json.dumps({k: v for k, v in report.items() if k != "images"}), flush=True)

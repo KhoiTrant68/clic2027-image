@@ -5,6 +5,7 @@ so this only needs the CSVs. Image names and sizes come from budgets.json (the v
 
     python experiments/bakeoff/merge_sessions.py --out results/<date>_bakeoff_merged \n        --qhat results/2026-10-06_qhat_v0/qhat_v0.json results/<session>/bakeoff ...
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,6 +24,7 @@ def main():
     a = ap.parse_args()
     sys.path.insert(0, str(a.repo / "experiments" / "bakeoff"))
     import bakeoff as B
+
     M = B.M
 
     out = a.out
@@ -30,7 +32,7 @@ def main():
     shutil.copy(a.srcs[0] / "budgets.json", out / "budgets.json")
     metrics, mkeys, points = [], set(), {}
     for s in a.srcs:
-        for r in (M.read_csv(s / "metrics.csv") if (s / "metrics.csv").exists() else []):
+        for r in M.read_csv(s / "metrics.csv") if (s / "metrics.csv").exists() else []:
             k = (r["cand"], r["key"], r["name"])
             if k not in mkeys:
                 mkeys.add(k)
@@ -41,10 +43,14 @@ def main():
     kept = [r for k, r in points.items() if k in mkeys]
     for cand in sorted({r["cand"] for r in kept}):
         M.write_csv([r for r in kept if r["cand"] == cand], out / "points" / f"{cand}.csv")
-        print(f"  {cand}: {sum(r['cand'] == cand for r in kept)} points, "
-              f"{len({r['name'] for r in kept if r['cand'] == cand})} images")
+        print(
+            f"  {cand}: {sum(r['cand'] == cand for r in kept)} points, "
+            f"{len({r['name'] for r in kept if r['cand'] == cand})} images"
+        )
     M.write_csv(metrics, out / "metrics.csv")
-    print(f"merged {len(a.srcs)} sessions: {len(kept)} points with metrics, {len(points) - len(kept)} without (dropped)")
+    print(
+        f"merged {len(a.srcs)} sessions: {len(kept)} points with metrics, {len(points) - len(kept)} without (dropped)"
+    )
 
     names = sorted(json.loads((out / "budgets.json").read_text())["sizes"])
     B.inputs = lambda _a: {n: None for n in names}

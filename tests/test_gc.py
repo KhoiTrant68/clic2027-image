@@ -1,7 +1,8 @@
 """GC codec tests (need torch; the C rANS is built on first use if a compiler exists).
 
-    python -m pytest tests/test_gc.py -q      # or: python tests/test_gc.py
+python -m pytest tests/test_gc.py -q      # or: python tests/test_gc.py
 """
+
 import itertools
 import sys
 from pathlib import Path
@@ -15,8 +16,20 @@ from clic27.entropy import rans, tables  # noqa: E402
 from clic27.gc import alloc, codec, config, rans_c  # noqa: E402
 from clic27.gc.model import GCodec  # noqa: E402
 
-TINY = config.merge(config.DEFAULTS["model"], dict(N=32, M=48, Z=32, slices=[8, 8, 32], hyper_hidden=32,
-                                                   ctx_hidden=24, gs_width=32, gs_blocks=[1, 1, 1, 1], ga_blocks=1))
+TINY = config.merge(
+    config.DEFAULTS["model"],
+    dict(
+        N=32,
+        M=48,
+        Z=32,
+        slices=[8, 8, 32],
+        hyper_hidden=32,
+        ctx_hidden=24,
+        gs_width=32,
+        gs_blocks=[1, 1, 1, 1],
+        ga_blocks=1,
+    ),
+)
 
 
 def test_c_rans_matches_numpy():
@@ -77,11 +90,12 @@ def test_roundtrip_cpu_and_cuda():
 
 def test_exact_f32_equals_f64():
     from clic27.entropy.intnet import exact_f32_context
+
     m = _model()
     devs = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
     lv = torch.tensor([3])
     H = TINY["hyper_hidden"]
-    x = torch.cat([torch.randint(0, 2 ** 16, (1, H, 9, 11)), torch.randint(-32752, 32753, (1, 8 + 1, 9, 11))], 1)
+    x = torch.cat([torch.randint(0, 2**16, (1, H, 9, 11)), torch.randint(-32752, 32753, (1, 8 + 1, 9, 11))], 1)
     ref = m.ctx_a[1].forward_int(x.double(), lv)  # float64 path on CPU
     for dev in devs:
         mm = m.to(dev)
@@ -110,12 +124,19 @@ def test_estimate_close_to_actual():
 
 def test_knapsack_bruteforce():
     rng = np.random.default_rng(3)
-    cands = [[alloc.Cand(0, 0, np.zeros(1), float(rng.uniform(100, 1000)), np.zeros(1), float(rng.uniform(0, 1)))
-              for _ in range(4)] for _ in range(4)]
+    cands = [
+        [
+            alloc.Cand(0, 0, np.zeros(1), float(rng.uniform(100, 1000)), np.zeros(1), float(rng.uniform(0, 1)))
+            for _ in range(4)
+        ]
+        for _ in range(4)
+    ]
     budget = 2000.0
-    best = min((sum(cands[i][j].obj for i, j in enumerate(p)), p)
-               for p in itertools.product(range(4), repeat=4)
-               if sum(cands[i][j].est_bytes for i, j in enumerate(p)) <= budget * 0.99)
+    best = min(
+        (sum(cands[i][j].obj for i, j in enumerate(p)), p)
+        for p in itertools.product(range(4), repeat=4)
+        if sum(cands[i][j].est_bytes for i, j in enumerate(p)) <= budget * 0.99
+    )
     picks = alloc.knapsack(cands, budget, 0.0, units=20000)
     got = sum(cands[i][j].obj for i, j in enumerate(picks))
     assert sum(cands[i][j].est_bytes for i, j in enumerate(picks)) <= budget
@@ -126,6 +147,7 @@ def test_reward_roundtrip_keeps_vgg(tmp_path=None):
     """reward.pt must score exactly as the fitted model (regression: VGG used to be dropped and re-made random)."""
     import tempfile
     from clic27.gc.reward import PrefDistance, load_reward
+
     torch.manual_seed(0)
     m = PrefDistance(pretrained=False).eval()  # random VGG stands in for ImageNet weights; no download
     with torch.no_grad():
@@ -146,6 +168,7 @@ def test_data_paths_fail_loudly_and_patches_track_sources():
     import tempfile
     from PIL import Image
     from clic27.gc.data import list_images, patches_ready, prep_patches
+
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         a, b, empty = d / "a", d / "b", d / "empty"
@@ -175,16 +198,21 @@ def test_data_paths_fail_loudly_and_patches_track_sources():
 
 def _tiny_train_cfg(d: Path):
     from PIL import Image
+
     imgs = d / "imgs"
     imgs.mkdir()
     rng = np.random.default_rng(0)
     for i in range(4):
         Image.fromarray(rng.integers(0, 256, (64, 64, 3), dtype=np.uint8)).save(imgs / f"{i}.png")
-    cfg = config.merge(config.DEFAULTS, dict(
-        model=TINY,
-        data=dict(train_dirs=[str(imgs)], crop=64, min_side=64, workers=0, valid_dir=""),
-        stages=dict(rd=dict(steps=4, batch=2, lpips=False), gan=dict(steps=2, batch=2, lpips=False)),
-        train=dict(amp="none", log_every=1, ckpt_every=100, eval_every=100)))
+    cfg = config.merge(
+        config.DEFAULTS,
+        dict(
+            model=TINY,
+            data=dict(train_dirs=[str(imgs)], crop=64, min_side=64, workers=0, valid_dir=""),
+            stages=dict(rd=dict(steps=4, batch=2, lpips=False), gan=dict(steps=2, batch=2, lpips=False)),
+            train=dict(amp="none", log_every=1, ckpt_every=100, eval_every=100),
+        ),
+    )
     return cfg
 
 
@@ -194,6 +222,7 @@ def test_stage_stop_resume_and_handoff():
     import json
     import tempfile
     from clic27.gc import train
+
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         cfg, work = _tiny_train_cfg(d), d / "train"
@@ -208,25 +237,25 @@ def test_stage_stop_resume_and_handoff():
             assert (work / "rd" / "last.pt").exists() and (work / "rd" / "partial.json").exists()
             assert not (work / "rd" / "model.pt").exists()
 
-        expect_partial(max_minutes=1e-9)                       # time budget
+        expect_partial(max_minutes=1e-9)  # time budget
         assert json.loads((work / "rd" / "partial.json").read_text())["reason"] == "max_minutes"
-        try:                                                   # gan must not start from the unfinished rd
+        try:  # gan must not start from the unfinished rd
             train.run_stage(cfg, work, "gan")
         except SystemExit as e:
             assert "unfinished" in str(e.code), e.code
         else:
             raise AssertionError("gan started although rd is unfinished")
         assert not (work / "gan").exists() or not (work / "gan" / "model.pt").exists()
-        train._Stop.signum = 15                                # preemption signal
+        train._Stop.signum = 15  # preemption signal
         try:
             expect_partial()
         finally:
             train._Stop.signum = 0
         assert json.loads((work / "rd" / "partial.json").read_text())["reason"] == "signal"
-        train.run_stage(cfg, work, "rd")                       # resume to the end
+        train.run_stage(cfg, work, "rd")  # resume to the end
         sd = torch.load(work / "rd" / "model.pt", map_location="cpu", weights_only=False)
         assert sd["complete"] and sd["step"] == 4 and not (work / "rd" / "partial.json").exists()
-        train.run_stage(cfg, work, "gan")                      # previous stage complete: accepted
+        train.run_stage(cfg, work, "gan")  # previous stage complete: accepted
         assert torch.load(work / "gan" / "model.pt", map_location="cpu", weights_only=False)["complete"]
         try:
             train.run_stage(cfg, d / "other", "rd", init=str(d / "nope.pt"))

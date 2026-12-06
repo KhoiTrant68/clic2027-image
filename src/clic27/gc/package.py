@@ -6,6 +6,7 @@ decoder/
   lib/clic27/{__init__.py, entropy/*.py, gc/*.py, gc/_rans.c, gc/_rans.so}
   model.pt          decoder-side weights only (analysis transforms stripped), runtime settings embedded
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -32,6 +33,7 @@ def strip_model(src: Path, dst: Path, runtime: dict):
 
 def build(model_pt: Path, out_dir: Path, runtime: dict, zip_path: Path | None = None) -> Path:
     from . import rans_c
+
     if out_dir.exists():
         shutil.rmtree(out_dir)
     lib = out_dir / "lib" / "clic27"
@@ -47,8 +49,10 @@ def build(model_pt: Path, out_dir: Path, runtime: dict, zip_path: Path | None = 
         rans_c.build(lib / "gc" / "_rans.so")
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"[package] cannot build _rans.so ({e}): install gcc (or set CC) and re-run the package stage")
-    print("[package] _rans.so built here; it must load on the server's glibc (check with scripts/gc/l4_verify.sh)",
-          flush=True)
+    print(
+        "[package] _rans.so built here; it must load on the server's glibc (check with scripts/gc/l4_verify.sh)",
+        flush=True,
+    )
     shutil.copy2(SRC / "gc" / "decode_main.py", out_dir / "decode_main.py")
     (out_dir / "decode").write_text(DECODE_SH)
     (out_dir / "decode").chmod(0o755)

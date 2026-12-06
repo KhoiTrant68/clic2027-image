@@ -12,6 +12,7 @@ Conventions
 
 torch, lpips, piq, torchmetrics and easyocr are imported lazily so the numpy helpers work without them.
 """
+
 from __future__ import annotations
 
 import csv
@@ -38,8 +39,11 @@ def save(a: np.ndarray, p):
 
 def images(d: Path, exts=IMG_EXTS):
     """Sorted image files under d, skipping macOS zip debris (__MACOSX/, ._*)."""
-    return sorted(p for p in Path(d).rglob("*") if p.suffix.lower() in exts
-                  and not p.name.startswith("._") and "__MACOSX" not in p.parts)
+    return sorted(
+        p
+        for p in Path(d).rglob("*")
+        if p.suffix.lower() in exts and not p.name.startswith("._") and "__MACOSX" not in p.parts
+    )
 
 
 def write_csv(rows, path):
@@ -58,12 +62,14 @@ def read_csv(path):
 # ---------------------------------------------------------------- torch helpers
 def device():
     import torch
+
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def to_tensor(a: np.ndarray, dev):
     """HxWx3 uint8 -> 1x3xHxW float in [0, 1]."""
     import torch
+
     return torch.from_numpy(np.ascontiguousarray(a)).permute(2, 0, 1)[None].float().div(255).to(dev)
 
 
@@ -73,7 +79,7 @@ def mse(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def psnr_from_mse(m: float) -> float:
-    return 10 * math.log10(255 ** 2 / max(m, 1e-10))
+    return 10 * math.log10(255**2 / max(m, 1e-10))
 
 
 def psnr(a, b) -> float:
@@ -88,6 +94,7 @@ def pooled_psnr(mses, pixels) -> float:
 def msssim(a, b, dev) -> float:
     import piq
     import torch
+
     if min(a.shape[:2]) < 161:
         return float("nan")
     with torch.no_grad():
@@ -98,11 +105,12 @@ def msssim(a, b, dev) -> float:
 def tiled(fn, a, b, dev, tile=TILE) -> float:
     """Area-weighted mean of fn(tile_a, tile_b) over tile x tile crops; fn takes [0,1] tensors."""
     import torch
+
     H, W = a.shape[:2]
     tot = wsum = 0.0
     for y in range(0, H, tile):
         for x in range(0, W, tile):
-            pa, pb = a[y:y + tile, x:x + tile], b[y:y + tile, x:x + tile]
+            pa, pb = a[y : y + tile, x : x + tile], b[y : y + tile, x : x + tile]
             if min(pa.shape[:2]) < 64:
                 continue
             n = pa.shape[0] * pa.shape[1]
@@ -118,6 +126,7 @@ class Perceptual:
     def __init__(self, dev=None):
         import lpips
         import piq
+
         self.dev = dev or device()
         self._lpips = lpips.LPIPS(net="alex", verbose=False).to(self.dev)
         self._dists = piq.DISTS().to(self.dev)
@@ -130,8 +139,9 @@ class Perceptual:
 
     def all(self, a, b) -> dict:
         m = mse(a, b)
-        return dict(mse=m, psnr=psnr_from_mse(m), msssim=msssim(a, b, self.dev),
-                    lpips=self.lpips(a, b), dists=self.dists(a, b))
+        return dict(
+            mse=m, psnr=psnr_from_mse(m), msssim=msssim(a, b, self.dev), lpips=self.lpips(a, b), dists=self.dists(a, b)
+        )
 
 
 # ---------------------------------------------------------------- FID / KID
@@ -141,7 +151,7 @@ def patches(a: np.ndarray, size=FID_PATCH):
     for off in (0, size // 2):
         for y in range(off, H - size + 1, size):
             for x in range(off, W - size + 1, size):
-                yield a[y:y + size, x:x + size]
+                yield a[y : y + size, x : x + size]
 
 
 def fid_kid(pairs, dev=None, batch=64, kid_subset=1000) -> dict:
@@ -149,6 +159,7 @@ def fid_kid(pairs, dev=None, batch=64, kid_subset=1000) -> dict:
     import torch
     from torchmetrics.image.fid import FrechetInceptionDistance
     from torchmetrics.image.kid import KernelInceptionDistance
+
     dev = dev or device()
     f = FrechetInceptionDistance(feature=2048, normalize=False).to(dev)
     k = KernelInceptionDistance(subset_size=kid_subset, normalize=False).to(dev)
@@ -162,8 +173,8 @@ def fid_kid(pairs, dev=None, batch=64, kid_subset=1000) -> dict:
     for x, y in pairs:
         pr, pf = list(patches(x)), list(patches(y))
         for i in range(0, len(pr), batch):
-            push(pr[i:i + batch], True)
-            push(pf[i:i + batch], False)
+            push(pr[i : i + batch], True)
+            push(pf[i : i + batch], False)
         n += len(pr)
     km, ks = k.compute()
     return dict(fid=float(f.compute()), kid=float(km), kid_std=float(ks), n_patches=n)
@@ -183,6 +194,7 @@ def edit_distance(a: str, b: str) -> int:
 def ocr_reader():
     import easyocr
     import torch
+
     return easyocr.Reader(["en"], gpu=torch.cuda.is_available(), verbose=False)
 
 
@@ -190,8 +202,12 @@ def box_xyxy(bbox, H, W, pad=4):
     """easyocr quadrilateral -> padded, clipped axis-aligned box (x0, y0, x1, y1)."""
     xs = [p[0] for p in bbox]
     ys = [p[1] for p in bbox]
-    return (max(0, int(min(xs)) - pad), max(0, int(min(ys)) - pad),
-            min(W, int(max(xs)) + pad), min(H, int(max(ys)) + pad))
+    return (
+        max(0, int(min(xs)) - pad),
+        max(0, int(min(ys)) - pad),
+        min(W, int(max(xs)) + pad),
+        min(H, int(max(ys)) + pad),
+    )
 
 
 def detect_text(reader, img, min_conf=0.4, min_len=2):

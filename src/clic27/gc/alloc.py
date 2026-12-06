@@ -7,6 +7,7 @@ greedy trajectory of quality maps: at every step the cells under the worst-scori
 corpus objective (mean / max / mean + kappa * max of crop distances, summed over images) is minimal under the
 byte budget. The chosen candidates are entropy-coded for real and the budget is re-checked on actual bytes.
 """
+
 from __future__ import annotations
 
 import math
@@ -35,6 +36,7 @@ class CropScorer:
             self.fn = reward
         else:
             from .losses import LPIPS
+
             self.fn = LPIPS().to(dev)
 
     @torch.no_grad()
@@ -44,9 +46,9 @@ class CropScorer:
         boxes = crop_boxes(H, W, self.crop, self.stride)
         out = []
         for i in range(0, len(boxes), batch):
-            bs = boxes[i:i + batch]
-            oc = torch.cat([o[..., y:y + h, xx:xx + w] for y, xx, h, w in bs])
-            xc = torch.cat([x[..., y:y + h, xx:xx + w] for y, xx, h, w in bs])
+            bs = boxes[i : i + batch]
+            oc = torch.cat([o[..., y : y + h, xx : xx + w] for y, xx, h, w in bs])
+            xc = torch.cat([x[..., y : y + h, xx : xx + w] for y, xx, h, w in bs])
             out.append(self.fn(oc.to(self.dev), xc.to(self.dev).float()).float().cpu())
         return torch.cat(out).numpy()
 
@@ -75,14 +77,18 @@ class Cand:
 def estimate(model: GCodec, xp, level, beta_idx, cells, dev):
     lv = torch.tensor([level], device=dev)
     b = model.beta_value(torch.tensor([beta_idx], device=dev))
-    with torch.autocast("cuda", dtype=torch.bfloat16) if str(dev).startswith("cuda") else torch.autocast("cpu",
-                                                                                                         enabled=False):
+    with (
+        torch.autocast("cuda", dtype=torch.bfloat16)
+        if str(dev).startswith("cuda")
+        else torch.autocast("cpu", enabled=False)
+    ):
         o = model(xp, lv, b, torch.as_tensor(cells, device=dev).view(1, 1, *cells.shape), noise=False)
     return float(o["bits"]) / 8, o["x_hat"].float().clamp(0, 1)
 
 
-def qmap_trajectory(model: GCodec, x, level, beta_idx, scorer: CropScorer, iters: int, how: str, kappa: float,
-                    dev) -> list[Cand]:
+def qmap_trajectory(
+    model: GCodec, x, level, beta_idx, scorer: CropScorer, iters: int, how: str, kappa: float, dev
+) -> list[Cand]:
     """x: (1, 3, H, W) in [0, 1] on dev. Returns iters + 1 candidates along the greedy worst-crop walk."""
     xp, (H, W) = pad64(x)
     ch, cw = model.cell_shape(*xp.shape[-2:])
@@ -98,10 +104,10 @@ def qmap_trajectory(model: GCodec, x, level, beta_idx, scorer: CropScorer, iters
             break
         order = np.argsort(d)
         y, xx, h, w = boxes[order[-1]]
-        cells[y // qb:-(-(y + h) // qb), xx // qb:-(-(xx + w) // qb)] += 1
+        cells[y // qb : -(-(y + h) // qb), xx // qb : -(-(xx + w) // qb)] += 1
         for j in order[: max(1, len(order) // 4)]:
             y, xx, h, w = boxes[j]
-            cells[y // qb:-(-(y + h) // qb), xx // qb:-(-(xx + w) // qb)] -= 1
+            cells[y // qb : -(-(y + h) // qb), xx // qb : -(-(xx + w) // qb)] -= 1
         np.clip(cells, -R, R, out=cells)
     return out
 

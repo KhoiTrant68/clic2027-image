@@ -1,4 +1,5 @@
 """Fresh-process decoder check: no original images and no encoder calls."""
+
 import json
 from pathlib import Path
 import sys
@@ -17,6 +18,7 @@ def main():
     from codec.checkpoint import load_model
     from codec.images import save_image
     from codec.runtime import configure_runtime, decompress_image
+
     configure_runtime("cuda:0", 2)
     model = load_model(root / "weights/pulse/pulse-l-perceptual", "cuda:0")
     rows = []
@@ -27,8 +29,15 @@ def main():
         save_image(recon, target)
         old = np.asarray(Image.open(source.with_suffix(".png"))).astype(np.int16)
         new = np.asarray(Image.open(target)).astype(np.int16)
-        rows.append(dict(q=q, name=source.stem, same_pixels=bool(np.array_equal(old, new)),
-                         max_abs_difference=int(np.max(np.abs(old - new))), decode_ms=ms))
+        rows.append(
+            dict(
+                q=q,
+                name=source.stem,
+                same_pixels=bool(np.array_equal(old, new)),
+                max_abs_difference=int(np.max(np.abs(old - new))),
+                decode_ms=ms,
+            )
+        )
     (out / "checks.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows, indent=2))
     stop.set()

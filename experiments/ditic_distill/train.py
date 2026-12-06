@@ -9,6 +9,7 @@ Resumes from <out>/last.pt. Second stage (sharper textures): --init <first stage
 (spectral norm, hinge) that takes the teacher's outputs as real; --snap-every keeps the trained weights every N steps
 (choose by Q-hat with eval.py, not by the distance to the teacher, which a GAN raises).
 """
+
 import argparse
 import math
 import random
@@ -19,8 +20,18 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (TRAINED, STUDENT_CHANNELS, build_student, load_ditic, load_student_weights,  # noqa: E402
-                    patch_resblocks, prefix, res_forward_fast, res_forward_train, suffix)
+from common import (
+    TRAINED,
+    STUDENT_CHANNELS,
+    build_student,
+    load_ditic,
+    load_student_weights,  # noqa: E402
+    patch_resblocks,
+    prefix,
+    res_forward_fast,
+    res_forward_train,
+    suffix,
+)
 
 BF16 = torch.bfloat16
 TRAINED_PREFIXES = tuple(f"up_blocks.{i}." for i in TRAINED) + ("norm_out.", "conv_out.")
@@ -31,7 +42,7 @@ def patch_disc(ch=64, n=3):
     sn = torch.nn.utils.parametrizations.spectral_norm
     layers, c = [sn(torch.nn.Conv2d(3, ch, 4, 2, 1)), torch.nn.LeakyReLU(0.2, True)], ch
     for i in range(1, n + 1):
-        c2 = min(ch * 2 ** i, 512)
+        c2 = min(ch * 2**i, 512)
         layers += [sn(torch.nn.Conv2d(c, c2, 4, 2 if i < n else 1, 1)), torch.nn.LeakyReLU(0.2, True)]
         c = c2
     layers += [sn(torch.nn.Conv2d(c, 1, 4, 1, 1))]
@@ -55,8 +66,11 @@ def main():
     ap.add_argument("--w-lpips", type=float, default=1.0)
     ap.add_argument("--eval-every", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--channels", default=",".join(map(str, STUDENT_CHANNELS)),
-                    help="student block_out_channels; the last three must be the teacher's (512,1024,1024)")
+    ap.add_argument(
+        "--channels",
+        default=",".join(map(str, STUDENT_CHANNELS)),
+        help="student block_out_channels; the last three must be the teacher's (512,1024,1024)",
+    )
     ap.add_argument("--init", type=Path, default=None, help="start the student from this checkpoint (weights only)")
     ap.add_argument("--gan", type=float, default=0.0, help="weight of the generator hinge loss (0: no GAN)")
     ap.add_argument("--d-lr", type=float, default=1e-4)
@@ -84,8 +98,11 @@ def main():
     n_tr = sum(p.numel() for p in params)
     n_s = sum(p.numel() for p in student.parameters())
     n_t = sum(p.numel() for p in teacher.parameters())
-    print(f"teacher decoder {n_t / 1e6:.1f} M params, student {n_s / 1e6:.1f} M ({n_tr / 1e6:.1f} M trained), "
-          f"channels {channels}", flush=True)
+    print(
+        f"teacher decoder {n_t / 1e6:.1f} M params, student {n_s / 1e6:.1f} M ({n_tr / 1e6:.1f} M trained), "
+        f"channels {channels}",
+        flush=True,
+    )
     opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.99), weight_decay=0.0)
 
     def lr_at(s):
@@ -95,17 +112,31 @@ def main():
         return a.lr * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * min(1.0, f))))
 
     import lpips
+
     lp = lpips.LPIPS(net="vgg", verbose=False).to(dev).eval().requires_grad_(False)
 
     train = latents(a.lat / "train")
     val = latents(a.lat / "clic_val")
     vc = 16
-    val_z = torch.cat([z[:, :, (z.shape[2] - vc) // 2:(z.shape[2] + vc) // 2, (z.shape[3] - vc) // 2:(z.shape[3] + vc) // 2]
-                       for z in val]).to(dev).to(BF16)
+    val_z = (
+        torch.cat(
+            [
+                z[
+                    :,
+                    :,
+                    (z.shape[2] - vc) // 2 : (z.shape[2] + vc) // 2,
+                    (z.shape[3] - vc) // 2 : (z.shape[3] + vc) // 2,
+                ]
+                for z in val
+            ]
+        )
+        .to(dev)
+        .to(BF16)
+    )
     print(f"{len(train)} train latents, {len(val)} CLIC val crops of {vc * 32} px", flush=True)
     with torch.no_grad():
-        val_h = torch.cat([prefix(teacher, val_z[i:i + 6]) for i in range(0, len(val_z), 6)])
-        val_t = torch.cat([suffix(teacher, val_h[i:i + 6]).float().clamp(-1, 1) for i in range(0, len(val_h), 6)])
+        val_h = torch.cat([prefix(teacher, val_z[i : i + 6]) for i in range(0, len(val_z), 6)])
+        val_t = torch.cat([suffix(teacher, val_h[i : i + 6]).float().clamp(-1, 1) for i in range(0, len(val_h), 6)])
 
     disc = patch_disc().to(dev) if a.gan else None
     opt_d = torch.optim.Adam(disc.parameters(), lr=a.d_lr, betas=(0.5, 0.9)) if a.gan else None
@@ -130,8 +161,8 @@ def main():
         l1s, lps, mses = [], [], []
         with torch.no_grad(), torch.autocast("cuda", dtype=BF16):
             for i in range(0, len(val_h), 6):
-                o = suffix(student, val_h[i:i + 6]).float().clamp(-1, 1)
-                t = val_t[i:i + 6]
+                o = suffix(student, val_h[i : i + 6]).float().clamp(-1, 1)
+                t = val_t[i : i + 6]
                 l1s.append((o - t).abs().mean(dim=(1, 2, 3)))
                 mses.append((o - t).pow(2).mean(dim=(1, 2, 3)))
                 lps.append(lp(o, t).flatten())
@@ -141,8 +172,15 @@ def main():
         return l1, lpv, psnr
 
     def save(path, extra=None):
-        d = dict(student=student.state_dict(), opt=opt.state_dict(), step=step, best=best, q=a.q,
-                 channels=channels, **(extra or {}))
+        d = dict(
+            student=student.state_dict(),
+            opt=opt.state_dict(),
+            step=step,
+            best=best,
+            q=a.q,
+            channels=channels,
+            **(extra or {}),
+        )
         if disc is not None:
             d.update(disc=disc.state_dict(), opt_d=opt_d.state_dict())
         torch.save(d, path)
@@ -155,7 +193,7 @@ def main():
             z = random.choice(train)
             y = random.randint(0, z.shape[2] - a.crop)
             x = random.randint(0, z.shape[3] - a.crop)
-            zs.append(z[:, :, y:y + a.crop, x:x + a.crop])
+            zs.append(z[:, :, y : y + a.crop, x : x + a.crop])
         z = torch.cat(zs).to(dev).to(BF16)
         with torch.no_grad():
             h = prefix(teacher, z)
@@ -174,7 +212,7 @@ def main():
                 loss = loss + a.gan * g_adv
             disc.requires_grad_(True)
             with torch.autocast("cuda", dtype=BF16):
-                d_loss = (torch.relu(1 - disc(tgt)).float().mean() + torch.relu(1 + disc(out.detach())).float().mean())
+                d_loss = torch.relu(1 - disc(tgt)).float().mean() + torch.relu(1 + disc(out.detach())).float().mean()
             opt_d.zero_grad(set_to_none=True)
             d_loss.backward()
             opt_d.step()
@@ -186,16 +224,29 @@ def main():
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
         step += 1
-        acc[0] += loss.item(); acc[1] += l1.item(); acc[2] += lpl.item(); acc[3] += g_adv.item()
+        acc[0] += loss.item()
+        acc[1] += l1.item()
+        acc[2] += lpl.item()
+        acc[3] += g_adv.item()
         if step % 100 == 0:
             dt = (time.time() - t0) / 100
             gan = f" g_adv {acc[3] / 100:+.3f} d {acc[4] / 100:.3f}" if disc is not None else ""
-            print(f"step {step} loss {acc[0] / 100:.4f} l1 {acc[1] / 100:.4f} lpips {acc[2] / 100:.4f}{gan} "
-                  f"lr {lr_at(step):.2e} {dt:.3f} s/step mem {torch.cuda.max_memory_allocated() / 2**30:.1f} GB", flush=True)
+            print(
+                f"step {step} loss {acc[0] / 100:.4f} l1 {acc[1] / 100:.4f} lpips {acc[2] / 100:.4f}{gan} "
+                f"lr {lr_at(step):.2e} {dt:.3f} s/step mem {torch.cuda.max_memory_allocated() / 2**30:.1f} GB",
+                flush=True,
+            )
             t0, acc = time.time(), [0.0, 0.0, 0.0, 0.0, 0.0]
         if a.snap_every and step % a.snap_every == 0:
-            torch.save(dict(trained={k: v for k, v in student.state_dict().items() if k.startswith(TRAINED_PREFIXES)},
-                            step=step, q=a.q, channels=channels), a.out / f"snap_{step}.pt")
+            torch.save(
+                dict(
+                    trained={k: v for k, v in student.state_dict().items() if k.startswith(TRAINED_PREFIXES)},
+                    step=step,
+                    q=a.q,
+                    channels=channels,
+                ),
+                a.out / f"snap_{step}.pt",
+            )
         if step % a.eval_every == 0 or step == a.steps:
             l1v, lpv, ps = evaluate()
             score = l1v + a.w_lpips * lpv
@@ -205,7 +256,10 @@ def main():
                 save(a.out / "best.pt", dict(val=dict(l1=l1v, lpips=lpv)))
                 tag = " (best)"
             save(ck)
-            print(f"== eval step {step}: CLIC val vs teacher L1 {l1v:.4f} LPIPS {lpv:.4f} ~PSNR {ps:.1f} dB{tag}", flush=True)
+            print(
+                f"== eval step {step}: CLIC val vs teacher L1 {l1v:.4f} LPIPS {lpv:.4f} ~PSNR {ps:.1f} dB{tag}",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

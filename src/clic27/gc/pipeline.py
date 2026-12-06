@@ -14,6 +14,7 @@ Stages (default: all except prefetch, in this order; each one resumes / skips fi
   verify   decode every bs.zip with the packaged decoder in a fresh process; metrics, timing, byte budget check
   report   WORK/report.md
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,8 +36,10 @@ from . import config as C
 STAGES = ["env", "data", "reward", "train", "encode", "package", "verify", "report", "diagnose"]
 ALL_STAGES = ["prefetch"] + STAGES
 CLIC_VALID_URL = "https://dhldkwazkze5h.cloudfront.net/data/clic2025_image_test.zip"
-DIV2K = {"div2k_train": "https://data.vision.ee.ethz.ch/cvl/DIV2K/DIV2K_train_HR.zip",
-         "div2k_valid": "https://data.vision.ee.ethz.ch/cvl/DIV2K/DIV2K_valid_HR.zip"}
+DIV2K = {
+    "div2k_train": "https://data.vision.ee.ethz.ch/cvl/DIV2K/DIV2K_train_HR.zip",
+    "div2k_valid": "https://data.vision.ee.ethz.ch/cvl/DIV2K/DIV2K_valid_HR.zip",
+}
 SRC = Path(__file__).resolve().parents[2]
 
 
@@ -92,15 +95,34 @@ def st_prefetch(cfg, work, a):
         if name in DIV2K:
             download(DIV2K[name], root / "downloads" / f"{name}.zip")
     rw = Path(cfg["reward_dir"])
-    if cfg["pipeline"].get("use_reward", True) and not (rw / "reward.pt").exists() and not (rw / "index.jsonl").exists():
+    if (
+        cfg["pipeline"].get("use_reward", True)
+        and not (rw / "reward.pt").exists()
+        and not (rw / "index.jsonl").exists()
+    ):
         R = cfg["reward"]
-        sh([sys.executable, "-m", "clic27.gc.reward", "fetch", "--out", rw, "--n", R["n_per_set"],
-            "--sets", *(R["sets_train"] + R["sets_test"])], env=py_env())
+        sh(
+            [
+                sys.executable,
+                "-m",
+                "clic27.gc.reward",
+                "fetch",
+                "--out",
+                rw,
+                "--n",
+                R["n_per_set"],
+                "--sets",
+                *(R["sets_train"] + R["sets_test"]),
+            ],
+            env=py_env(),
+        )
     # Pretrained weights used by the losses, Q-hat v2 and the metrics land in $TORCH_HOME (run_e2e.sh sets it).
     from .losses import LPIPS, WassersteinLoss
     from .reward import PrefDistance
+
     LPIPS("alex"), WassersteinLoss(), PrefDistance(pretrained=True)
     import piq
+
     piq.DISTS()
     print(f"[prefetch] weights cached under {os.environ.get('TORCH_HOME', '~/.cache/torch')}", flush=True)
     print("[prefetch] done: copy GC_ROOT (data/, reward/, cache/) to the training machine if it differs", flush=True)
@@ -110,13 +132,19 @@ def st_env(cfg, work, a):
     import torch
     from . import rans_c
     from .model import GCodec
-    print(f"python {sys.version.split()[0]}  torch {torch.__version__}  cuda {torch.version.cuda}  "
-          f"gpu {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none'}", flush=True)
+
+    print(
+        f"python {sys.version.split()[0]}  torch {torch.__version__}  cuda {torch.version.cuda}  "
+        f"gpu {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none'}",
+        flush=True,
+    )
     if rans_c.lib() is None:
         # numpy rANS is ~100x slower: encode would crawl and the CLIC decoder package would ship without _rans.so.
         if os.environ.get("GC_ALLOW_NUMPY_RANS") != "1":
-            raise SystemExit("rANS C library missing: install gcc (or set CC) and re-run; "
-                             "GC_ALLOW_NUMPY_RANS=1 only for tiny debug runs")
+            raise SystemExit(
+                "rANS C library missing: install gcc (or set CC) and re-run; "
+                "GC_ALLOW_NUMPY_RANS=1 only for tiny debug runs"
+            )
         print("rANS C library: MISSING, numpy fallback allowed by GC_ALLOW_NUMPY_RANS=1", flush=True)
     else:
         print("rANS C library: ok", flush=True)
@@ -124,6 +152,7 @@ def st_env(cfg, work, a):
     m.check_ranges()
     if torch.cuda.is_available():  # integer nets: CPU vs CUDA must agree exactly
         from .codec import _ent_ctx
+
         z = torch.randint(-20, 20, (1, cfg["model"]["Z"], 3, 4)).double()
         lv = torch.tensor([1])
         with torch.no_grad():
@@ -149,10 +178,16 @@ def st_data(cfg, work, a):
     prep = cfg["pipeline"].get("prep_patches")  # {"out": dir, "per_image": 4, "size": 512, "workers": 32}
     if prep:
         from .data import prep_patches
+
         out = Path(prep["out"].replace("@data_root", str(root)))
         # On a re-run train_dirs already points at the patches; cut from (and verify against) the original sources.
-        prep_patches(cfg["data"].get("patch_sources", cfg["data"]["train_dirs"]), out, prep.get("per_image", 4),
-                     prep.get("size", 512), prep.get("workers", 32))
+        prep_patches(
+            cfg["data"].get("patch_sources", cfg["data"]["train_dirs"]),
+            out,
+            prep.get("per_image", 4),
+            prep.get("size", 512),
+            prep.get("workers", 32),
+        )
         cfg["data"].setdefault("patch_sources", cfg["data"]["train_dirs"])
         cfg["data"]["train_dirs"] = [str(out)]
         (work / "config.json").write_text(json.dumps(cfg, indent=2))
@@ -166,10 +201,31 @@ def st_reward(cfg, work, a):
         return
     R = cfg["reward"]
     sets = R["sets_train"] + R["sets_test"]
-    sh([sys.executable, "-m", "clic27.gc.reward", "fetch", "--out", rw, "--n", R["n_per_set"], "--sets", *sets],
-       env=py_env())
-    sh([sys.executable, "-m", "clic27.gc.reward", "fit", "--out", rw, "--steps", R["steps"], "--batch", R["batch"],
-        "--lr", R["lr"], "--crop", R["crop"], "--test-sets", *R["sets_test"]], env=py_env())
+    sh(
+        [sys.executable, "-m", "clic27.gc.reward", "fetch", "--out", rw, "--n", R["n_per_set"], "--sets", *sets],
+        env=py_env(),
+    )
+    sh(
+        [
+            sys.executable,
+            "-m",
+            "clic27.gc.reward",
+            "fit",
+            "--out",
+            rw,
+            "--steps",
+            R["steps"],
+            "--batch",
+            R["batch"],
+            "--lr",
+            R["lr"],
+            "--crop",
+            R["crop"],
+            "--test-sets",
+            *R["sets_test"],
+        ],
+        env=py_env(),
+    )
 
 
 def st_train(cfg, work, a):
@@ -180,9 +236,11 @@ def st_train(cfg, work, a):
         if stage == "align" and not Path(cfg.get("reward_path", "")).exists():
             print("[train] skip align: no reward model", flush=True)
             continue
-        cmd = ([sys.executable, "-m", "torch.distributed.run", f"--nproc_per_node={nproc}"] if nproc > 1
-               else [sys.executable]) + ["-m", "clic27.gc.train", "--config", cfg_path, "--work", work / "train",
-                                         "--stage", stage]
+        cmd = (
+            [sys.executable, "-m", "torch.distributed.run", f"--nproc_per_node={nproc}"]
+            if nproc > 1
+            else [sys.executable]
+        ) + ["-m", "clic27.gc.train", "--config", cfg_path, "--work", work / "train", "--stage", stage]
         if inits.get(stage):
             src = Path(inits[stage].replace("@data_root", cfg["pipeline"]["data_root"]))
             if not src.is_file():
@@ -196,8 +254,11 @@ def st_train(cfg, work, a):
             partial = work / "train" / stage / "partial.json"
             if partial.exists():  # checkpointed early stop (signal / time budget): resumable, not a failure
                 info = json.loads(partial.read_text())
-                print(f"[train] {stage} stopped at step {info['step']}/{info['steps']} ({info['reason']}). "
-                      f"Run the same pipeline command again to resume; later stages were not started.", flush=True)
+                print(
+                    f"[train] {stage} stopped at step {info['step']}/{info['steps']} ({info['reason']}). "
+                    f"Run the same pipeline command again to resume; later stages were not started.",
+                    flush=True,
+                )
                 raise SystemExit(75) from None
             raise
 
@@ -223,6 +284,7 @@ def st_encode(cfg, work, a):
     from .model import pad64
     from .package import write_bs_zip
     from .train import load_model
+
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     model, _ = load_model(final_model(cfg, work), dev)
     A = cfg["alloc"]
@@ -231,6 +293,7 @@ def st_encode(cfg, work, a):
     rw = None
     if Path(cfg.get("reward_path", "")).exists():
         from .reward import load_reward
+
         rw = load_reward(cfg["reward_path"], dev)
     scorer = AL.CropScorer(dev, rw, A["crop"], A["stride"])
     valid = sorted(Path(cfg["pipeline"]["valid_dir"]).rglob("*.png"))[: cfg["pipeline"].get("max_images") or None]
@@ -243,8 +306,16 @@ def st_encode(cfg, work, a):
     cands = torch.load(cache, weights_only=False) if cache.exists() else {}
     t0 = time.time()
     from .package import sha256_file
-    key = dict(model=sha256_file(final_model(cfg, work)), qmap_iters=A["qmap_iters"], objective=A["objective"], kappa=A["kappa"], crop=A["crop"],
-               stride=A["stride"], scorer="reward" if rw is not None else "lpips")
+
+    key = dict(
+        model=sha256_file(final_model(cfg, work)),
+        qmap_iters=A["qmap_iters"],
+        objective=A["objective"],
+        kappa=A["kappa"],
+        crop=A["crop"],
+        stride=A["stride"],
+        scorer="reward" if rw is not None else "lpips",
+    )
     if cands.get("__key__") != key:  # trajectory settings changed: old candidates are not comparable
         cands = {"__key__": key}
     for name, arr in imgs.items():
@@ -254,8 +325,10 @@ def st_encode(cfg, work, a):
             continue
         x = torch.from_numpy(arr).permute(2, 0, 1)[None].float().div(255).to(dev)
         cands[name] = cands.get(name, []) + [
-            c for l, b in todo
-            for c in AL.qmap_trajectory(model, x, l, b, scorer, A["qmap_iters"], A["objective"], A["kappa"], dev)]
+            c
+            for l, b in todo
+            for c in AL.qmap_trajectory(model, x, l, b, scorer, A["qmap_iters"], A["objective"], A["kappa"], dev)
+        ]
         torch.save(cands, cache)
         print(f"[encode] candidates {name}: {len(cands[name])} ({time.time() - t0:.0f}s)", flush=True)
     names = sorted(imgs)
@@ -277,10 +350,12 @@ def st_encode(cfg, work, a):
                 y_s = None
                 if A["refine_steps"]:
                     xp, _ = pad64(x)
-                    y_s = AL.refine_latent(model, xp, c.level, c.beta, c.cells, A["refine_steps"], 1e-2,
-                                           lam=cfg["rate"]["lambda_lo"])
-                coded[(i, j)] = codec.compress(model, x, c.level, c.beta, torch.from_numpy(c.cells)[None, None],
-                                               ent_dev=ent, y_s=y_s)
+                    y_s = AL.refine_latent(
+                        model, xp, c.level, c.beta, c.cells, A["refine_steps"], 1e-2, lam=cfg["rate"]["lambda_lo"]
+                    )
+                coded[(i, j)] = codec.compress(
+                    model, x, c.level, c.beta, torch.from_numpy(c.cells)[None, None], ent_dev=ent, y_s=y_s
+                )
             return coded[(i, j)]
 
         def calibrated():
@@ -297,8 +372,9 @@ def st_encode(cfg, work, a):
                     if (i, j) in coded:
                         b = len(coded[(i, j)])
                     else:
-                        same = [(r, cs[k].est_bytes) for k, r in mine if cs[k].level == c.level] or \
-                               [(r, cs[k].est_bytes) for k, r in mine]
+                        same = [(r, cs[k].est_bytes) for k, r in mine if cs[k].level == c.level] or [
+                            (r, cs[k].est_bytes) for k, r in mine
+                        ]
                         b = c.est_bytes * (sum(r for r, _ in same) / sum(e for _, e in same) if same else g)
                     row.append(dataclasses.replace(c, est_bytes=b))
                 out.append(row)
@@ -318,9 +394,12 @@ def st_encode(cfg, work, a):
             size = sum(len(code(i, j)) + ovh[i] for i, j in enumerate(picks)) + 22  # == write_bs_zip size
             obj = sum(cl[i][j].obj for i, j in enumerate(picks))
             ok = size <= target
-            print(f"[encode] {bpp} bpp fill {attempt}: knapsack target {tgt:.0f} -> bs.zip {size} B = "
-                  f"{8 * size / total_px:.5f} bpp (cap {target:.0f} B, fits {ok}, objective {obj:.4f}, "
-                  f"coded {len(coded)})", flush=True)
+            print(
+                f"[encode] {bpp} bpp fill {attempt}: knapsack target {tgt:.0f} -> bs.zip {size} B = "
+                f"{8 * size / total_px:.5f} bpp (cap {target:.0f} B, fits {ok}, objective {obj:.4f}, "
+                f"coded {len(coded)})",
+                flush=True,
+            )
             if ok and (best is None or obj < best[1]):
                 best = (picks, obj)
             if ok and target - size <= A["fill_tol"] * budget:
@@ -334,26 +413,48 @@ def st_encode(cfg, work, a):
         picks = best[0]
         streams = {n: code(i, j) for i, (n, j) in enumerate(zip(names, picks))}
         size = write_bs_zip(streams, out / "bs.zip")
-        print(f"[encode] {bpp} bpp final: bs.zip {size} B = {8 * size / total_px:.5f} bpp (budget {bpp}, "
-              f"{100 * size / (budget + 22):.2f}% of budget bytes, feasible {feasible})", flush=True)
+        print(
+            f"[encode] {bpp} bpp final: bs.zip {size} B = {8 * size / total_px:.5f} bpp (budget {bpp}, "
+            f"{100 * size / (budget + 22):.2f}% of budget bytes, feasible {feasible})",
+            flush=True,
+        )
         assert not feasible or 8 * size / total_px <= bpp, "bs.zip over budget"
-        chosen = [dict(image=n, level=cs[j].level, beta=cs[j].beta, iter=cs[j].meta.get("iter"),
-                       est_bytes=cs[j].est_bytes, bytes=len(streams[n]), obj=cs[j].obj,
-                       cells_nonzero=int(np.count_nonzero(cs[j].cells)))
-                  for n, cs, j in zip(names, cl, picks)]
-        summary[str(bpp)] = dict(bs_zip_bytes=size, bpp=8 * size / total_px, budget_bpp=bpp, feasible=feasible,
-                                 within_budget=8 * size / total_px <= bpp, images=chosen)
+        chosen = [
+            dict(
+                image=n,
+                level=cs[j].level,
+                beta=cs[j].beta,
+                iter=cs[j].meta.get("iter"),
+                est_bytes=cs[j].est_bytes,
+                bytes=len(streams[n]),
+                obj=cs[j].obj,
+                cells_nonzero=int(np.count_nonzero(cs[j].cells)),
+            )
+            for n, cs, j in zip(names, cl, picks)
+        ]
+        summary[str(bpp)] = dict(
+            bs_zip_bytes=size,
+            bpp=8 * size / total_px,
+            budget_bpp=bpp,
+            feasible=feasible,
+            within_budget=8 * size / total_px <= bpp,
+            images=chosen,
+        )
         (out / "allocation.json").write_text(json.dumps(summary[str(bpp)], indent=2))
     (work / "encode" / "summary.json").write_text(json.dumps(summary, indent=2))
 
 
 def st_package(cfg, work, a):
     from .package import build, sha256_file
+
     out = work / "package"
     out.mkdir(parents=True, exist_ok=True)
     build(final_model(cfg, work), out / "decoder", cfg["runtime"], out / "decoder.zip")
-    info = dict(decoder_zip=str(out / "decoder.zip"), bytes=(out / "decoder.zip").stat().st_size,
-                sha256=sha256_file(out / "decoder.zip"))
+    info = dict(
+        decoder_zip=str(out / "decoder.zip"),
+        bytes=(out / "decoder.zip").stat().st_size,
+        sha256=sha256_file(out / "decoder.zip"),
+    )
     (out / "package.json").write_text(json.dumps(info, indent=2))
     print(f"[package] {info}", flush=True)
 
@@ -362,6 +463,7 @@ def st_verify(cfg, work, a):
     import shutil
     from PIL import Image
     from clic27.eval import metrics as M
+
     dec = work / "package" / "decoder"
     valid = {p.stem: p for p in Path(cfg["pipeline"]["valid_dir"]).rglob("*.png")}
     perc = M.Perceptual()
@@ -384,16 +486,24 @@ def st_verify(cfg, work, a):
             assert o.shape == x.shape, (p.name, o.shape, x.shape)
             r = dict(image=p.stem, **perc.all(o, x))
             rows.append(r)
-            mses.append(r["mse"]); pix.append(o.shape[0] * o.shape[1])
+            mses.append(r["mse"])
+            pix.append(o.shape[0] * o.shape[1])
         import hashlib
-        hashes = {p.stem: hashlib.sha256(np.array(Image.open(p).convert("RGB")).tobytes()).hexdigest()
-                  for p in sorted((run / "images").glob("*.png"))}
+
+        hashes = {
+            p.stem: hashlib.sha256(np.array(Image.open(p).convert("RGB")).tobytes()).hexdigest()
+            for p in sorted((run / "images").glob("*.png"))
+        }
         (bdir / "expected.json").write_text(json.dumps(hashes, indent=1))  # for scripts/gc/l4_verify.sh
         n_exp = len(json.loads((bdir / "allocation.json").read_text())["images"])
-        agg = dict(images=len(rows), expected=n_exp, decode_wall_s=wall,
-                   pooled_psnr=M.pooled_psnr(mses, pix),
-                   **{k: float(np.mean([r[k] for r in rows])) for k in ("psnr", "msssim", "lpips", "dists")},
-                   bpp=json.loads((bdir / "allocation.json").read_text())["bpp"])
+        agg = dict(
+            images=len(rows),
+            expected=n_exp,
+            decode_wall_s=wall,
+            pooled_psnr=M.pooled_psnr(mses, pix),
+            **{k: float(np.mean([r[k] for r in rows])) for k in ("psnr", "msssim", "lpips", "dists")},
+            bpp=json.loads((bdir / "allocation.json").read_text())["bpp"],
+        )
         M.write_csv(rows, run / "metrics.csv")
         res[bdir.name] = agg
         print(f"[verify] {bdir.name}: {json.dumps(agg)}", flush=True)
@@ -406,11 +516,15 @@ def st_report(cfg, work, a):
     lines = ["# GC run report", "", f"work: `{work}`", ""]
     v = json.loads((work / "verify.json").read_text()) if (work / "verify.json").exists() else {}
     if v:
-        lines += ["| budget | bpp | images | PSNR (pooled) | MS-SSIM | LPIPS | DISTS | decode wall (s) |",
-                  "|---|---|---|---|---|---|---|---|"]
+        lines += [
+            "| budget | bpp | images | PSNR (pooled) | MS-SSIM | LPIPS | DISTS | decode wall (s) |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
         for k, r in v.items():
-            lines.append(f"| {k} | {r['bpp']:.5f} | {r['images']}/{r['expected']} | {r['pooled_psnr']:.2f} | "
-                         f"{r['msssim']:.4f} | {r['lpips']:.4f} | {r['dists']:.4f} | {r['decode_wall_s']:.1f} |")
+            lines.append(
+                f"| {k} | {r['bpp']:.5f} | {r['images']}/{r['expected']} | {r['pooled_psnr']:.2f} | "
+                f"{r['msssim']:.4f} | {r['lpips']:.4f} | {r['dists']:.4f} | {r['decode_wall_s']:.1f} |"
+            )
     pj = work / "package" / "package.json"
     if pj.exists():
         p = json.loads(pj.read_text())
@@ -418,8 +532,11 @@ def st_report(cfg, work, a):
     rj = Path(cfg.get("reward_dir", "")) / "report.json"
     if rj.exists():
         r = json.loads(rj.read_text())
-        lines += ["", f"Q-hat v2 held-out accuracy: {r['final']['acc']:.4f} (init {r['init']['acc']:.4f}, "
-                      f"n={r['final']['n']}, tau {r['tau']:.3f})"]
+        lines += [
+            "",
+            f"Q-hat v2 held-out accuracy: {r['final']['acc']:.4f} (init {r['init']['acc']:.4f}, "
+            f"n={r['final']['n']}, tau {r['tau']:.3f})",
+        ]
     lines += ["", "Timings on this machine are not L4 timings; measure on an L4 before deciding speed."]
     (work / "report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
@@ -427,6 +544,7 @@ def st_report(cfg, work, a):
 
 def st_diagnose(cfg, work, a):
     from . import diagnose
+
     diagnose.main(["--work", str(work)])
 
 
@@ -449,6 +567,7 @@ def main(argv=None):
         cfg["data"][key] = [d.replace("@data_root", P["data_root"]) for d in cfg["data"][key]]
     if P.get("prep_patches"):  # patches already cut from these exact sources by a `data` stage: train on them
         from .data import patches_ready
+
         pout = Path(P["prep_patches"]["out"].replace("@data_root", P["data_root"]))
         if patches_ready(pout, cfg["data"]["train_dirs"]):
             cfg["data"]["patch_sources"] = cfg["data"]["train_dirs"]

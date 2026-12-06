@@ -14,6 +14,7 @@ Fixed-point convention: a tensor with `frac` fractional bits stores round-down(v
 Training uses the same quantisers with straight-through gradients (`forward`); decoding uses
 `forward_int` on integer inputs. Run `forward_int` on CPU (default) to avoid any GPU kernel choice.
 """
+
 from __future__ import annotations
 
 import math
@@ -25,7 +26,7 @@ from torch import nn
 
 EXACT_MODE = {"f32": False, "i8": False}  # set by exact_f32_context() / exact_i8_context()
 I8_IN_BITS = 16  # every forward_int input is < 2**16 in magnitude (a_bits = 16 activations, |y_int| <= 2047 * 16,
-                 # |z| <= 2**15): three signed 7-bit chunks cover it
+# |z| <= 2**15): three signed 7-bit chunks cover it
 
 
 @contextmanager
@@ -65,8 +66,22 @@ class QConv2d(nn.Conv2d):
     """Integer conv. With n_cond > 0 it also has a per-condition bias (e.g. one per rate level),
     selected by `cond` (LongTensor (B,)); the bias stays an integer, so decoding stays exact."""
 
-    def __init__(self, cin, cout, k, stride=1, *, in_frac: int, out_frac: int | None = None, act: str | None = "relu",
-                 w_frac: int = 7, w_max: int = 127, a_bits: int = 16, groups: int = 1, n_cond: int = 0):
+    def __init__(
+        self,
+        cin,
+        cout,
+        k,
+        stride=1,
+        *,
+        in_frac: int,
+        out_frac: int | None = None,
+        act: str | None = "relu",
+        w_frac: int = 7,
+        w_max: int = 127,
+        a_bits: int = 16,
+        groups: int = 1,
+        n_cond: int = 0,
+    ):
         super().__init__(cin, cout, k, stride, padding=k // 2, groups=groups, bias=True)
         self.in_frac, self.w_frac, self.w_max, self.a_bits, self.act = in_frac, w_frac, w_max, a_bits, act
         self.out_frac = out_frac if act else w_frac + in_frac
@@ -78,7 +93,7 @@ class QConv2d(nn.Conv2d):
         return self.w_frac + self.in_frac
 
     def _wq(self):
-        return torch.clamp(torch.round(self.weight * 2 ** self.w_frac), -self.w_max, self.w_max)
+        return torch.clamp(torch.round(self.weight * 2**self.w_frac), -self.w_max, self.w_max)
 
     def _bias(self, cond, batch):
         b = self.bias.expand(batch, -1)
@@ -88,16 +103,16 @@ class QConv2d(nn.Conv2d):
         return b  # (B, cout), float
 
     def forward(self, x, cond=None):  # float in/out, quantisers with STE
-        w = ste(self._wq() / 2 ** self.w_frac, self.weight)
+        w = ste(self._wq() / 2**self.w_frac, self.weight)
         b = self._bias(cond, x.shape[0])
-        b = ste(torch.round(b * 2 ** self.acc_frac) / 2 ** self.acc_frac, b)
+        b = ste(torch.round(b * 2**self.acc_frac) / 2**self.acc_frac, b)
         y = F.conv2d(x, w, None, self.stride, self.padding, 1, self.groups) + b[:, :, None, None]
         if self.act is None:
             return y
         # clamp with its true gradient (zero outside the range), then floor with a straight-through gradient;
         # the values are identical to forward_int's clamp(floor(.)) since floor is monotone
-        y = torch.clamp(F.relu(y), max=(2 ** self.a_bits - 1) / 2 ** self.out_frac)
-        q = torch.floor(y * 2 ** self.out_frac) / 2 ** self.out_frac
+        y = torch.clamp(F.relu(y), max=(2**self.a_bits - 1) / 2**self.out_frac)
+        q = torch.floor(y * 2**self.out_frac) / 2**self.out_frac
         return ste(q, y)
 
     def _conv_exact_f32(self, x_int: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
@@ -106,7 +121,7 @@ class QConv2d(nn.Conv2d):
         recombined in float64. Same result as the float64 conv, at fp32 speed (FP64 is ~1/64 rate on an L4).
         Needs TF32 off and no Winograd/FFT (cuDNN disabled), see `exact_f32_context`."""
         fan_in = self.in_channels // self.groups * self.kernel_size[0] * self.kernel_size[1]
-        s = int(math.floor(math.log2((2 ** 24 - 1) / (self.w_max * fan_in))))
+        s = int(math.floor(math.log2((2**24 - 1) / (self.w_max * fan_in))))
         assert s >= 1, "fan-in too large for the fp32 split"
         sign = torch.sign(x_int)
         mag = x_int.abs()
@@ -115,7 +130,7 @@ class QConv2d(nn.Conv2d):
         wf = w.float()
         acc = None
         for i in range(n):
-            chunk = (torch.floor(mag / 2 ** (s * i)) % 2 ** s) * sign
+            chunk = (torch.floor(mag / 2 ** (s * i)) % 2**s) * sign
             part = F.conv2d(chunk.float(), wf, None, self.stride, self.padding, 1, self.groups).double() * 2 ** (s * i)
             acc = part if acc is None else acc + part
         return acc
@@ -133,8 +148,8 @@ class QConv2d(nn.Conv2d):
             wq = self._wq().reshape(cout, -1).t()  # (Cin*kh*kw, Cout), cross-correlation order = unfold order
             K, k8, n8 = wq.shape[0], -(-wq.shape[0] // 8) * 8, -(-cout // 8) * 8
             w8 = torch.zeros(n8, k8, dtype=torch.int8, device=dev)  # stored (N, K) row-major: cuBLASLt wants
-            w8[:cout, :K] = wq.t().to(dev).to(torch.int8)           # the second int8 operand column-major
-            torch.cuda.current_stream(w8.device).synchronize()      # ready before another thread's stream reads it
+            w8[:cout, :K] = wq.t().to(dev).to(torch.int8)  # the second int8 operand column-major
+            torch.cuda.current_stream(w8.device).synchronize()  # ready before another thread's stream reads it
             self._w8_cache, self._w8_key = w8.t(), key
         return self._w8_cache
 
@@ -149,7 +164,7 @@ class QConv2d(nn.Conv2d):
             acc = torch.zeros(B, cin, H, W, dtype=torch.float64, device=dev)
             for dy in range(kh):
                 for dx in range(kw):
-                    acc += w[:, 0, dy, dx].view(1, -1, 1, 1) * xp[:, :, dy:dy + H, dx:dx + W]
+                    acc += w[:, 0, dy, dx].view(1, -1, 1, 1) * xp[:, :, dy : dy + H, dx : dx + W]
             return acc
         if B * H * W * 3 <= 16:  # too small for _int_mm (m > 16): float64 GEMM, exact and flag-independent too
             A = F.unfold(x_int, (kh, kw), padding=(ph, pw))  # (B, K, HW)
@@ -166,8 +181,8 @@ class QConv2d(nn.Conv2d):
         w8 = self._w8(dev)
         m = A.shape[0]
         A8 = torch.zeros(-(-m // 8) * 8, w8.shape[0], dtype=torch.int8, device=dev)
-        A8[:m, :A.shape[1]] = A.to(torch.int8)
-        R = torch._int_mm(A8, w8)[:m, :self.out_channels].double().reshape(n, B, H, W, self.out_channels)
+        A8[:m, : A.shape[1]] = A.to(torch.int8)
+        R = torch._int_mm(A8, w8)[:m, : self.out_channels].double().reshape(n, B, H, W, self.out_channels)
         acc = R[0]
         for i in range(1, n):
             acc = acc + R[i] * 2 ** (7 * i)
@@ -176,22 +191,25 @@ class QConv2d(nn.Conv2d):
     @torch.no_grad()
     def forward_int(self, x_int: torch.Tensor, cond=None) -> torch.Tensor:  # float64 tensors holding integers
         dev = x_int.device
-        b = torch.round(self._bias(cond, x_int.shape[0]).double() * 2 ** self.acc_frac).to(dev)
+        b = torch.round(self._bias(cond, x_int.shape[0]).double() * 2**self.acc_frac).to(dev)
         if self._i8_ok(x_int):
             acc = self._conv_exact_i8(x_int.to(torch.float64)) + b[:, :, None, None]
             if self.act is None:
                 return acc
             shift = self.acc_frac - self.out_frac
-            return torch.clamp(torch.floor(F.relu(acc) / 2 ** shift), 0, 2 ** self.a_bits - 1)
+            return torch.clamp(torch.floor(F.relu(acc) / 2**shift), 0, 2**self.a_bits - 1)
         w = self._wq().to(torch.float64).to(dev)
         if EXACT_MODE["f32"]:
             acc = self._conv_exact_f32(x_int.to(torch.float64), w) + b[:, :, None, None]
         else:
-            acc = F.conv2d(x_int.to(torch.float64), w, None, self.stride, self.padding, 1, self.groups) + b[:, :, None, None]
+            acc = (
+                F.conv2d(x_int.to(torch.float64), w, None, self.stride, self.padding, 1, self.groups)
+                + b[:, :, None, None]
+            )
         if self.act is None:
             return acc
         shift = self.acc_frac - self.out_frac
-        return torch.clamp(torch.floor(F.relu(acc) / 2 ** shift), 0, 2 ** self.a_bits - 1)
+        return torch.clamp(torch.floor(F.relu(acc) / 2**shift), 0, 2**self.a_bits - 1)
 
 
 class Up2(nn.Module):
@@ -229,6 +247,6 @@ def check_exact_range(net: IntSequential, in_max: float) -> float:
             fan_in = m.in_channels // m.groups * m.kernel_size[0] * m.kernel_size[1]
             acc = bound * m.w_max * fan_in + 2 ** (m.acc_frac + 16)
             worst = max(worst, acc)
-            bound = 2 ** m.a_bits - 1 if m.act else acc
-    assert worst < 2 ** 53, f"accumulator bound {worst:.3g} >= 2**53"
+            bound = 2**m.a_bits - 1 if m.act else acc
+    assert worst < 2**53, f"accumulator bound {worst:.3g} >= 2**53"
     return worst

@@ -6,6 +6,7 @@ that the C library and numpy produce the same bytes.
 
     python -m clic27.gc.rans_c build     # compile _rans.so next to this file (gcc or cc)
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -52,8 +53,16 @@ def lib():
             i64p, u32p, u8p = (np.ctypeslib.ndpointer(t, flags="C_CONTIGUOUS") for t in (np.int64, np.uint32, np.uint8))
             L.rans_encode.argtypes = [i64p, i64p, ctypes.c_int64, u32p, ctypes.c_int64, ctypes.c_int64, u8p]
             L.rans_encode.restype = ctypes.c_int64
-            L.rans_decode.argtypes = [u8p, ctypes.c_int64, i64p, ctypes.c_int64, u32p, ctypes.c_int64, ctypes.c_int64,
-                                      i64p]
+            L.rans_decode.argtypes = [
+                u8p,
+                ctypes.c_int64,
+                i64p,
+                ctypes.c_int64,
+                u32p,
+                ctypes.c_int64,
+                ctypes.c_int64,
+                i64p,
+            ]
             L.rans_decode.restype = ctypes.c_int64
             _lib = L
         else:
@@ -109,7 +118,7 @@ def encode_values(q: np.ndarray, t: np.ndarray, cdf: np.ndarray, half: np.ndarra
 def decode_values(blob: bytes, t: np.ndarray, cdf: np.ndarray, half: np.ndarray) -> np.ndarray:
     t = np.asarray(t, np.int64).ravel()
     n_body, pos = rans.get_varint(blob, 0)
-    sym = decode(blob[pos:pos + n_body], t, cdf)
+    sym = decode(blob[pos : pos + n_body], t, cdf)
     pos += n_body
     k = half[t]
     q = sym - k

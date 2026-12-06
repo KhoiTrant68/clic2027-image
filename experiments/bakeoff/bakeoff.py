@@ -32,6 +32,7 @@ Steps (all resume: existing points/metrics are skipped):
 
     python bakeoff.py all --out work/bakeoff --vtm vtm --s1-ckpt s1_out/last.pt --qhat work/qhat/qhat_v1.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,14 +58,44 @@ from clic27.eval import metrics as M  # noqa: E402
 
 DATA_URL = "https://dhldkwazkze5h.cloudfront.net/data/clic2025_image_test.zip"
 RATES = [0.075, 0.15, 0.3]
-CANDS = ["vtm420", "vtmscc", "s1res", "msillm", "mbt", "codlite", "turbo", "coolchic", "ditic", "ditics", "crdr", "pulse"]
-LABELS = {"ebfd571f": "screen", "bb7344a2": "screen", "86127fbd": "screen", "2a760bf1": "screen",
-          "937476dd": "texture"}  # by eye in branch B; every other image is natural
-VTM_QPS = [34, 37, 40, 43, 46, 50]  # 2026-10-06 run: vtm420 qp26/30 = 0.80/0.52 bpp corpus (useless), qp34 0.33, qp50 0.029
+CANDS = [
+    "vtm420",
+    "vtmscc",
+    "s1res",
+    "msillm",
+    "mbt",
+    "codlite",
+    "turbo",
+    "coolchic",
+    "ditic",
+    "ditics",
+    "crdr",
+    "pulse",
+]
+LABELS = {
+    "ebfd571f": "screen",
+    "bb7344a2": "screen",
+    "86127fbd": "screen",
+    "2a760bf1": "screen",
+    "937476dd": "texture",
+}  # by eye in branch B; every other image is natural
+VTM_QPS = [
+    34,
+    37,
+    40,
+    43,
+    46,
+    50,
+]  # 2026-10-06 run: vtm420 qp26/30 = 0.80/0.52 bpp corpus (useless), qp34 0.33, qp50 0.029
 RES_QPS = [32, 37, 42, 47]
 S1_LEVELS = [1, 2, 3, 4, 5]  # run-1 checkpoint on Kodak: 0.020, 0.034, 0.053, 0.071, 0.089 bpp
-MSILLM = {1: "msillm_quality_1", 2: "msillm_quality_2", 3: "msillm_quality_3", 4: "msillm_quality_4",
-          5: "msillm_quality_5"}
+MSILLM = {
+    1: "msillm_quality_1",
+    2: "msillm_quality_2",
+    3: "msillm_quality_3",
+    4: "msillm_quality_4",
+    5: "msillm_quality_5",
+}
 MBT_Q = [1, 2, 3, 4]
 CODLITE = ["0_0156", "0_0312", "0_1250", "0_5000"]  # public checkpoints in the CLIC range (fixed-length VQ, bpp exact)
 GENCODEC_COMMIT = "9b39a94d078fa2864e8246c2e4031cafaf756b84"
@@ -102,8 +133,9 @@ def prepare(a):
     total = sum(h * w for h, w in sizes.values())
     budgets = {str(r): math.floor(r * total / 8) for r in RATES}
     a.out.mkdir(parents=True, exist_ok=True)
-    (a.out / "budgets.json").write_text(json.dumps(dict(n_images=len(files), total_pixels=total, budgets_bytes=budgets,
-                                                        sizes=sizes), indent=1))
+    (a.out / "budgets.json").write_text(
+        json.dumps(dict(n_images=len(files), total_pixels=total, budgets_bytes=budgets, sizes=sizes), indent=1)
+    )
     print(len(files), "images,", total, "pixels, budgets", budgets)
 
 
@@ -134,7 +166,7 @@ class Points:
         scored = metric_keys(out)
         self.rows, seen, lost = [], set(), {}
         for f in [out / "points.csv", *sorted(self.dir.glob("*.csv"))]:
-            for r in (M.read_csv(f) if f.exists() else []):
+            for r in M.read_csv(f) if f.exists() else []:
                 k = (r["cand"], r["key"], r["name"])
                 if k in seen:
                     continue
@@ -145,8 +177,11 @@ class Points:
                 self.rows.append(r)
         self.have = seen
         for cand, n in lost.items():
-            print(f"points: {n} {cand} points have neither recon nor metrics (lost with the previous session); "
-                  "they will be produced again", flush=True)
+            print(
+                f"points: {n} {cand} points have neither recon nor metrics (lost with the previous session); "
+                "they will be produced again",
+                flush=True,
+            )
             self._write(cand)
 
     def recon(self, cand, key, name):
@@ -187,6 +222,7 @@ class Scorer:
             return
         if self.feat is None:
             from qhat import Features
+
             self.feat = Features(M.device())
         x = M.load(inputs(self.a)[r["name"]])
         y = M.load(P.recon(*k))
@@ -204,6 +240,7 @@ def to_u8(t):
 
 def sync():
     import torch
+
     if torch.cuda.is_available():
         torch.cuda.synchronize()
 
@@ -212,6 +249,7 @@ def sync():
 def _vtm_job(kind, name, qp, src, dst, vtm_dir, base_png=None):
     """Worker process. kind: vtm420 | vtmscc | res. Returns (bytes, scc flags used)."""
     import b6_vtm_residual as B6
+
     x = M.load(src)
     H, W = x.shape[:2]
     enc, cfgf = B6.vtm_bin(vtm_dir), str(Path(vtm_dir) / "cfg" / "encoder_intra_vtm.cfg")
@@ -229,7 +267,7 @@ def _vtm_job(kind, name, qp, src, dst, vtm_dir, base_png=None):
             xh = M.load(base_png).astype(np.float64)
             B6.write_yuv([x[..., i] - xh[..., i] + 512 for i in range(3)], yuv)
         err = ""
-        for extra in (B6.SCC_FLAGS if kind == "vtmscc" else [[]]):
+        for extra in B6.SCC_FLAGS if kind == "vtmscc" else [[]]:
             try:
                 size = B6.vtm_encode(enc, cfgf, yuv, W, H, fmt, qp, f"{td}/o.bin", f"{td}/o.yuv", extra)
                 break
@@ -251,8 +289,15 @@ def _vtm_job(kind, name, qp, src, dst, vtm_dir, base_png=None):
 def _run_vtm_jobs(a, P, jobs):
     """jobs: list of (cand, key, name, kind, qp, base_png, base_bytes)."""
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
-        futs = {ex.submit(_vtm_job, kind, name, qp, str(inputs(a)[name]), str(P.recon(cand, key, name)), a.vtm,
-                          base_png): (cand, key, name, base_bytes) for cand, key, name, kind, qp, base_png, base_bytes in jobs}
+        futs = {
+            ex.submit(_vtm_job, kind, name, qp, str(inputs(a)[name]), str(P.recon(cand, key, name)), a.vtm, base_png): (
+                cand,
+                key,
+                name,
+                base_bytes,
+            )
+            for cand, key, name, kind, qp, base_png, base_bytes in jobs
+        }
         for i, f in enumerate(as_completed(futs), 1):
             cand, key, name, base_bytes = futs[f]
             try:
@@ -260,8 +305,18 @@ def _run_vtm_jobs(a, P, jobs):
             except Exception as e:  # noqa: BLE001
                 print(f"[{i}/{len(jobs)}] FAILED {cand} {key} {name[:8]}: {e}", flush=True)
                 continue
-            P.add(dict(cand=cand, key=key, name=name, bytes=size + base_bytes + HEADER_BYTES, bytes_base=base_bytes,
-                       bytes_res=size, t_dec=float("nan"), note=flags))
+            P.add(
+                dict(
+                    cand=cand,
+                    key=key,
+                    name=name,
+                    bytes=size + base_bytes + HEADER_BYTES,
+                    bytes_base=base_bytes,
+                    bytes_res=size,
+                    t_dec=float("nan"),
+                    note=flags,
+                )
+            )
             print(f"[{i}/{len(jobs)}] {cand} {key} {name[:8]} {size + base_bytes} B", flush=True)
 
 
@@ -269,8 +324,10 @@ def points_vtm(a, P, names):
     jobs = []
     for cand in ("vtm420", "vtmscc"):
         if cand in a.cands:
-            jobs += [(cand, f"qp{q}", n, cand, q, None, 0) for q, n in
-                     ((int(k[2:]), n) for k, n in P.todo(cand, [f"qp{q}" for q in a.qps], names))]
+            jobs += [
+                (cand, f"qp{q}", n, cand, q, None, 0)
+                for q, n in ((int(k[2:]), n) for k, n in P.todo(cand, [f"qp{q}" for q in a.qps], names))
+            ]
     jobs.sort(key=lambda j: -j[4])  # high QPs first: they are fast, so a time-out leaves the most points
     if jobs:
         _run_vtm_jobs(a, P, jobs)
@@ -281,6 +338,7 @@ def points_s1res(a, P, names):
     import torch
     from clic27.codec.latent_codec import LatentCodec
     from clic27.nn.dcae import DCAE
+
     if not a.s1_ckpt or not Path(a.s1_ckpt).exists():
         print("s1res: no --s1-ckpt, skipping", flush=True)
         return
@@ -314,8 +372,18 @@ def points_s1res(a, P, names):
             t_dec = time.time() - t0
         rec = img[0, :, :H, :W].clamp(-1, 1).add(1).mul(127.5).round().byte().permute(1, 2, 0).cpu().numpy()
         M.save(rec, P.recon("s1res", key, name))
-        P.add(dict(cand="s1res", key=key, name=name, bytes=len(blob) + HEADER_BYTES, bytes_base=len(blob), bytes_res=0,
-                   t_dec=t_dec, note=f"decoder_params={n_dec}"))
+        P.add(
+            dict(
+                cand="s1res",
+                key=key,
+                name=name,
+                bytes=len(blob) + HEADER_BYTES,
+                bytes_base=len(blob),
+                bytes_res=0,
+                t_dec=t_dec,
+                note=f"decoder_params={n_dec}",
+            )
+        )
         print(f"s1res {key} {name[:8]} {len(blob)} B  dec {t_dec:.2f}s", flush=True)
     del ae, enc, dec
     torch.cuda.empty_cache() if torch.cuda.is_available() else None
@@ -326,8 +394,17 @@ def points_s1res(a, P, names):
         bk = f"s1L{lv}"
         for key, name in P.todo("s1res", [f"{bk}+qp{q}" for q in RES_QPS], names):
             if (bk, name) in base:
-                jobs.append(("s1res", key, name, "res", int(key.split("qp")[1]), str(P.recon("s1res", bk, name)),
-                             int(base[(bk, name)]["bytes_base"])))
+                jobs.append(
+                    (
+                        "s1res",
+                        key,
+                        name,
+                        "res",
+                        int(key.split("qp")[1]),
+                        str(P.recon("s1res", bk, name)),
+                        int(base[(bk, name)]["bytes_base"]),
+                    )
+                )
     if jobs:
         _run_vtm_jobs(a, P, jobs)
 
@@ -337,6 +414,7 @@ def _pip(*pkgs):
     """Install without touching the already-imported stack: an unpinned `pip install compressai` downgraded
     numpy 2 -> 1.26 on Kaggle and broke every later import (numpy.dtype size changed, torch_geometric)."""
     import importlib.metadata as md
+
     pins = []
     for dist in ("numpy", "torch", "torchvision", "scipy", "pillow"):
         try:
@@ -354,6 +432,7 @@ def _pip(*pkgs):
 def _learned(a, P, names, cand, models, load):
     """models: {key: loader arg}; load(arg) -> (model, compress(x01) -> (nbytes, state), decompress(state) -> x01)."""
     import torch
+
     dev = M.device()
     for key, arg in models.items():
         todo = [n for k, n in P.todo(cand, [key], names)]
@@ -370,9 +449,19 @@ def _learned(a, P, names, cand, models, load):
                 y = decomp(state)
                 sync()
                 t_dec = time.time() - t0
-            M.save(to_u8(y)[:x.shape[0], :x.shape[1]], P.recon(cand, key, name))
-            P.add(dict(cand=cand, key=key, name=name, bytes=nbytes + HEADER_BYTES, bytes_base=nbytes, bytes_res=0,
-                       t_dec=t_dec, note=f"decoder_params={n_params}"))
+            M.save(to_u8(y)[: x.shape[0], : x.shape[1]], P.recon(cand, key, name))
+            P.add(
+                dict(
+                    cand=cand,
+                    key=key,
+                    name=name,
+                    bytes=nbytes + HEADER_BYTES,
+                    bytes_base=nbytes,
+                    bytes_res=0,
+                    t_dec=t_dec,
+                    note=f"decoder_params={n_params}",
+                )
+            )
             print(f"{cand} {key} {name[:8]} {nbytes} B  dec {t_dec:.2f}s", flush=True)
         del model
         torch.cuda.empty_cache() if torch.cuda.is_available() else None
@@ -380,6 +469,7 @@ def _learned(a, P, names, cand, models, load):
 
 def _msillm_load(hub_name):
     import torch
+
     try:
         import compressai  # noqa: F401
         import fvcore  # noqa: F401
@@ -395,8 +485,11 @@ def _msillm_load(hub_name):
         n = sum(len(s) for s in c.latent_strings) + sum(len(s) for s in c.hyper_latent_strings)
         return n, c
 
-    n_params = sum(p.numel() for p in m.decoder.parameters()) + sum(p.numel() for p in m.hyper_synthesis_mean.parameters()) \
+    n_params = (
+        sum(p.numel() for p in m.decoder.parameters())
+        + sum(p.numel() for p in m.hyper_synthesis_mean.parameters())
         + sum(p.numel() for p in m.hyper_synthesis_scale.parameters())
+    )
     return m, comp, lambda c: m.decompress(c, force_cpu=False), n_params
 
 
@@ -410,6 +503,7 @@ def points_codlite(a, P, names):
     VQ indices sent at a fixed length (no entropy coding), so bytes = ceil(h/ds * w/ds * bits / 8)."""
     import torch
     from huggingface_hub import hf_hub_download
+
     src = a.out.parent / "GenCodec"
     if not (src / "CoD_Lite").exists():
         subprocess.run(["git", "clone", "-q", "https://github.com/microsoft/GenCodec.git", str(src)], check=True)
@@ -418,10 +512,14 @@ def points_codlite(a, P, names):
     sys.path.insert(0, str(src / "CoD_Lite"))
     import yaml
     from cod.utils.test_utils import instantiate_class
+
     dev = M.device()
     # bf16 as trained on Ampere+; the T4 has no bf16, run fp32 there (fp16 risks overflow in a bf16-trained net)
-    dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() \
-        and torch.cuda.get_device_capability()[0] >= 8 else None
+    dtype = (
+        torch.bfloat16
+        if torch.cuda.is_available() and torch.cuda.is_bf16_supported() and torch.cuda.get_device_capability()[0] >= 8
+        else None
+    )
     for key in CODLITE:
         todo = [n for k, n in P.todo("codlite", [key], names)]
         if not todo:
@@ -432,11 +530,16 @@ def points_codlite(a, P, names):
         sd = sd.get("state_dict", sd.get("module", sd))
         miss, extra = net.load_state_dict({k[4:]: v for k, v in sd.items() if k.startswith("net.")}, strict=False)
         if miss or extra:
-            print(f"codlite {key}: {len(miss)} missing / {len(extra)} unexpected keys, e.g. {(miss + extra)[:4]}", flush=True)
+            print(
+                f"codlite {key}: {len(miss)} missing / {len(extra)} unexpected keys, e.g. {(miss + extra)[:4]}",
+                flush=True,
+            )
         net = net.to(dev)
         net.eval()  # CoD-Lite's eval() folds the t=0 modulation into the blocks and returns None, not self
         enc = getattr(getattr(net, "y_embedder", None), "encoder", None)
-        n_params = sum(p.numel() for p in net.parameters()) - (sum(p.numel() for p in enc.parameters()) if enc is not None else 0)
+        n_params = sum(p.numel() for p in net.parameters()) - (
+            sum(p.numel() for p in enc.parameters()) if enc is not None else 0
+        )
         for name in todo:
             x = M.load(inputs(a)[name])
             H, W = x.shape[:2]
@@ -454,8 +557,18 @@ def points_codlite(a, P, names):
             # CoD's fp2uint8: the net outputs [-1, 1]
             rec = y[0, :, :H, :W].float().clamp(-1, 1).add(1).mul(127.5).round().byte().permute(1, 2, 0).cpu().numpy()
             M.save(rec, P.recon("codlite", key, name))
-            P.add(dict(cand="codlite", key=key, name=name, bytes=len(bits) + HEADER_BYTES, bytes_base=len(bits),
-                       bytes_res=0, t_dec=t_dec, note=f"decoder_params={n_params}"))
+            P.add(
+                dict(
+                    cand="codlite",
+                    key=key,
+                    name=name,
+                    bytes=len(bits) + HEADER_BYTES,
+                    bytes_base=len(bits),
+                    bytes_res=0,
+                    t_dec=t_dec,
+                    note=f"decoder_params={n_params}",
+                )
+            )
             print(f"codlite {key} {name[:8]} {len(bits)} B  dec {t_dec:.2f}s", flush=True)
         del net
         torch.cuda.empty_cache() if torch.cuda.is_available() else None
@@ -466,19 +579,22 @@ def points_turbo(a, P, names):
     Same bytes as the MS-ILLM point. Tells whether a one-step diffusion refiner on top of the best base is worth
     training; SD-Turbo works through the SD 2.1 VAE (24.7 dB ceiling on these images), so only the low rates matter."""
     import torch
+
     try:
         import diffusers  # noqa: F401
     except ImportError:
         _pip("diffusers", "accelerate")
     from diffusers import AutoPipelineForImage2Image
     from PIL import Image
+
     dev = M.device()
     keys = [f"q{q}s{int(s * 100)}" for q in TURBO_BASE for s in TURBO_STRENGTH]
     todo = P.todo("turbo", keys, names)
     if not todo:
         return
-    pipe = AutoPipelineForImage2Image.from_pretrained("stabilityai/sd-turbo", torch_dtype=torch.float16,
-                                                      variant="fp16").to(dev)
+    pipe = AutoPipelineForImage2Image.from_pretrained(
+        "stabilityai/sd-turbo", torch_dtype=torch.float16, variant="fp16"
+    ).to(dev)
     pipe.set_progress_bar_config(disable=True)
     pipe.vae.enable_tiling()
     n_turbo = sum(p.numel() for p in pipe.unet.parameters()) + sum(p.numel() for p in pipe.vae.parameters())
@@ -505,13 +621,29 @@ def points_turbo(a, P, names):
                     continue
                 sync()
                 t0 = time.time()
-                out = pipe("", image=img, num_inference_steps=math.ceil(1 / s), strength=s, guidance_scale=0.0,
-                           generator=torch.Generator(dev).manual_seed(0)).images[0]
+                out = pipe(
+                    "",
+                    image=img,
+                    num_inference_steps=math.ceil(1 / s),
+                    strength=s,
+                    guidance_scale=0.0,
+                    generator=torch.Generator(dev).manual_seed(0),
+                ).images[0]
                 sync()
                 t_dec = t_base + time.time() - t0
                 M.save(np.asarray(out)[:H, :W], P.recon("turbo", key, name))
-                P.add(dict(cand="turbo", key=key, name=name, bytes=nbytes + HEADER_BYTES, bytes_base=nbytes, bytes_res=0,
-                           t_dec=t_dec, note=f"decoder_params={n_ms + n_turbo}"))
+                P.add(
+                    dict(
+                        cand="turbo",
+                        key=key,
+                        name=name,
+                        bytes=nbytes + HEADER_BYTES,
+                        bytes_base=nbytes,
+                        bytes_res=0,
+                        t_dec=t_dec,
+                        note=f"decoder_params={n_ms + n_turbo}",
+                    )
+                )
                 print(f"turbo {key} {name[:8]} {nbytes} B  dec {t_dec:.2f}s", flush=True)
         del model
     del pipe
@@ -525,8 +657,18 @@ def _coolchic_setup(a):
     src = (a.out.parent / "Cool-Chic-clic2025").resolve()  # encode.py runs with cwd = src: every path must be absolute
     py = a.coolchic_python or sys.executable
     if not (src / "coolchic" / "encode.py").exists():
-        subprocess.run(["git", "clone", "-q", "--branch", COOLCHIC_TAG, "https://github.com/Orange-OpenSource/Cool-Chic.git",
-                        str(src)], check=True)
+        subprocess.run(
+            [
+                "git",
+                "clone",
+                "-q",
+                "--branch",
+                COOLCHIC_TAG,
+                "https://github.com/Orange-OpenSource/Cool-Chic.git",
+                str(src),
+            ],
+            check=True,
+        )
         subprocess.run(["git", "-C", str(src), "checkout", "-q", COOLCHIC_COMMIT], check=True)
     if not list((src / "coolchic" / "CCLIB").glob("ccdecapi_avx2*.so")):
         setup = src / "setup.py"
@@ -536,12 +678,17 @@ def _coolchic_setup(a):
             ctx = '"coolchic/cpp/Contexts.cpp",'
             k = s.index(ctx, i) + len(ctx)
             setup.write_text(s[:k] + '\n                "coolchic/cpp/common_randomness.cpp",' + s[k:])
-        tv = subprocess.run([py, "-c", "import torch; print(torch.__version__)"], capture_output=True, text=True).stdout.strip()
+        tv = subprocess.run(
+            [py, "-c", "import torch; print(torch.__version__)"], capture_output=True, text=True
+        ).stdout.strip()
         if not tv or tuple(int(v) for v in tv.split("+")[0].split(".")[:2]) < (2, 7):
             raise RuntimeError(f"Cool-chic encoder needs torch >= 2.7.1 in --coolchic-python {py} (found {tv!r})")
-        subprocess.run([py, "-m", "pip", "install", "-q", "pybind11", "einops", "fvcore", "ConfigArgParse", "psutil"],
-                       check=True)
-        subprocess.run([py, "-m", "pip", "install", "-q", "--no-build-isolation", "--no-deps", "-e", str(src)], check=True)
+        subprocess.run(
+            [py, "-m", "pip", "install", "-q", "pybind11", "einops", "fvcore", "ConfigArgParse", "psutil"], check=True
+        )
+        subprocess.run(
+            [py, "-m", "pip", "install", "-q", "--no-build-isolation", "--no-deps", "-e", str(src)], check=True
+        )
     return src, py
 
 
@@ -558,10 +705,27 @@ def _coolchic_job(src, py, img, lm, tune, dec, itr, gpu):
     """Worker thread: encode.py on one GPU, then the AVX2 C decoder (one CPU core). t_dec is the decoder call only,
     without Python start-up. Returns (bitstream bytes, t_enc, t_dec, ppm path) or raises with the log tail."""
     import shutil
-    work =Path(tempfile.mkdtemp(prefix="coolchic_")).resolve()
+
+    work = Path(tempfile.mkdtemp(prefix="coolchic_")).resolve()
     bs = work / "x.cool"
-    cmd = [py, "coolchic/encode.py", "-i", str(img), "-o", str(bs), "--workdir", str(work), "--lmbda", str(lm),
-           "--enc_cfg", "cfg/enc/intra/perceptive.cfg", "--dec_cfg_residue", f"cfg/dec/intra/{dec}.cfg", "--tune", tune]
+    cmd = [
+        py,
+        "coolchic/encode.py",
+        "-i",
+        str(img),
+        "-o",
+        str(bs),
+        "--workdir",
+        str(work),
+        "--lmbda",
+        str(lm),
+        "--enc_cfg",
+        "cfg/enc/intra/perceptive.cfg",
+        "--dec_cfg_residue",
+        f"cfg/dec/intra/{dec}.cfg",
+        "--tune",
+        tune,
+    ]
     cmd += ["--n_itr", str(itr)] if itr else []
     env = dict(os.environ, PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
     if gpu is not None:
@@ -587,6 +751,7 @@ def points_coolchic(a, P, names):
     from concurrent.futures import ThreadPoolExecutor
     from queue import Queue
     from PIL import Image
+
     src, py = _coolchic_setup(a)
     imgs = inputs(a)
     jobs = []
@@ -620,8 +785,18 @@ def points_coolchic(a, P, names):
             rec.parent.mkdir(parents=True, exist_ok=True)
             Image.open(ppm).convert("RGB").save(rec)
             shutil.rmtree(ppm.parent, ignore_errors=True)
-            P.add(dict(cand="coolchic", key=key, name=name, bytes=n + HEADER_BYTES, bytes_base=n, bytes_res=0,
-                       t_dec=t_dec, note=f"t_enc={t_enc:.0f}s itr={a.coolchic_itr or 'cfg'} tag={COOLCHIC_TAG}"))
+            P.add(
+                dict(
+                    cand="coolchic",
+                    key=key,
+                    name=name,
+                    bytes=n + HEADER_BYTES,
+                    bytes_base=n,
+                    bytes_res=0,
+                    t_dec=t_dec,
+                    note=f"t_enc={t_enc:.0f}s itr={a.coolchic_itr or 'cfg'} tag={COOLCHIC_TAG}",
+                )
+            )
             print(f"coolchic {key} {name[:8]} {n} B  enc {t_enc:.0f}s  dec {t_dec:.2f}s (C, AVX2)", flush=True)
 
 
@@ -642,17 +817,35 @@ def _run_points(P, cand, code, cwd, jobs, args):
         return
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(jobs, f)
-    p = subprocess.Popen([sys.executable, "-c", code, f.name, *map(str, args)], cwd=cwd, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, text=True, bufsize=1)
+    p = subprocess.Popen(
+        [sys.executable, "-c", code, f.name, *map(str, args)],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
     for line in p.stdout:
         if not line.startswith("POINT "):
             print(f"  [{cand}] {line}", end="", flush=True)
             continue
         r = json.loads(line[6:])
-        P.add(dict(cand=cand, key=r["key"], name=r["name"], bytes=r["bytes"] + HEADER_BYTES, bytes_base=r["bytes"],
-                   bytes_res=0, t_dec=r["t_dec"], note=f"decoder_params={r['decoder_params']}"))
-        print(f"{cand} {r['key']} {r['name'][:8]} {r['bytes']} B  dec {r['t_dec']:.2f}s  peak {r['peak_gb']:.1f} GB",
-              flush=True)
+        P.add(
+            dict(
+                cand=cand,
+                key=r["key"],
+                name=r["name"],
+                bytes=r["bytes"] + HEADER_BYTES,
+                bytes_base=r["bytes"],
+                bytes_res=0,
+                t_dec=r["t_dec"],
+                note=f"decoder_params={r['decoder_params']}",
+            )
+        )
+        print(
+            f"{cand} {r['key']} {r['name'][:8]} {r['bytes']} B  dec {r['t_dec']:.2f}s  peak {r['peak_gb']:.1f} GB",
+            flush=True,
+        )
     if p.wait():
         raise RuntimeError(f"{cand}: runner exited with code {p.returncode}")
 
@@ -820,10 +1013,18 @@ def _ditic(a, P, names, cand, extra):
         _pip("diffusers")
     keys = [k for k in DITIC_Q if not extra or (Path(extra[0]) / f"{k}.pt").exists()]
     src = _checkout(a, "DiT-IC", DITIC_REPO, DITIC_COMMIT)
-    jobs = [dict(key=k, name=n, src=str(Path(inputs(a)[n]).resolve()), dst=str(P.recon(cand, k, n).resolve()))
-            for k, n in P.todo(cand, keys, names)]
-    _run_points(P, cand, DITIC_RUN, src, jobs, [DITIC_HF, DITIC_BASE, a.ditic_tile, a.ditic_overlap, a.ditic_dtype,
-                                                 a.ditic_bucket, *extra])
+    jobs = [
+        dict(key=k, name=n, src=str(Path(inputs(a)[n]).resolve()), dst=str(P.recon(cand, k, n).resolve()))
+        for k, n in P.todo(cand, keys, names)
+    ]
+    _run_points(
+        P,
+        cand,
+        DITIC_RUN,
+        src,
+        jobs,
+        [DITIC_HF, DITIC_BASE, a.ditic_tile, a.ditic_overlap, a.ditic_dtype, a.ditic_bucket, *extra],
+    )
 
 
 CRDR_RUN = r"""
@@ -881,6 +1082,7 @@ def points_crdr(a, P, names):
     trained with a GAN. The pipeline keeps the hyperprior decoder and context model on the CPU (--crdr-threads), so
     t_dec includes CPU entropy decoding. Bytes are the real strings (header + z + y)."""
     import urllib.request
+
     src = _checkout(a, "CRDR", CRDR_REPO, CRDR_COMMIT)
     ckpt = src / "crdr.pth.tar"
     if not ckpt.exists():
@@ -897,14 +1099,24 @@ def points_crdr(a, P, names):
     except ImportError:
         _pip("addict", "opencv-python-headless", "pandas", "python-log-indenter")
     points_ = {f"q{q:g}b{b:g}": (q, b) for q in a.crdr_q for b in a.crdr_beta}
-    jobs = [dict(key=k, name=n, q=points_[k][0], beta=points_[k][1], src=str(Path(inputs(a)[n]).resolve()),
-                 dst=str(P.recon("crdr", k, n).resolve())) for k, n in P.todo("crdr", list(points_), names)]
+    jobs = [
+        dict(
+            key=k,
+            name=n,
+            q=points_[k][0],
+            beta=points_[k][1],
+            src=str(Path(inputs(a)[n]).resolve()),
+            dst=str(P.recon("crdr", k, n).resolve()),
+        )
+        for k, n in P.todo("crdr", list(points_), names)
+    ]
     jobs.sort(key=lambda j: (j["q"], j["name"], j["beta"]))
     _run_points(P, "crdr", CRDR_RUN, src, jobs, [ckpt, a.crdr_threads])
 
 
 def points_mbt(a, P, names):
     import torch
+
     try:
         import compressai  # noqa: F401
     except ImportError:
@@ -931,12 +1143,13 @@ def points_mbt(a, P, names):
 def points_pulse(a, P, names):
     """Local PULSE bundle, actual saved streams, including the four-byte mode header."""
     import torch
+
     sys.path.insert(0, str(HERE))
     from pulse_codec import pack, unpack, bundle_hashes
+
     if not a.pulse_bundle or not a.pulse_runtime:
         raise ValueError("pulse requires --pulse-bundle and --pulse-runtime (offline local paths)")
-    provenance = dict(bundle=bundle_hashes(a.pulse_bundle),
-                      framing="PL/version1/flags0", torch=torch.__version__)
+    provenance = dict(bundle=bundle_hashes(a.pulse_bundle), framing="PL/version1/flags0", torch=torch.__version__)
     a.out.mkdir(parents=True, exist_ok=True)
     identity = a.out / "pulse_model.json"
     if identity.exists() and json.loads(identity.read_text()) != provenance:
@@ -946,6 +1159,7 @@ def points_pulse(a, P, names):
     from codec.checkpoint import load_model
     from codec.images import read_image, save_image
     from codec.runtime import configure_runtime, compress_image, decompress_image
+
     configure_runtime(M.device(), 2)
     model = load_model(a.pulse_bundle, M.device())
     src = inputs(a)
@@ -964,9 +1178,18 @@ def points_pulse(a, P, names):
         target.parent.mkdir(parents=True, exist_ok=True)
         save_image(reconstruction, target)
         del reconstruction
-        P.add(dict(cand="pulse", key=key, name=name, bytes=stream.stat().st_size,
-                   bytes_base=len(payload), bytes_res=0, t_dec=milliseconds / 1000,
-                   note="PULSE-L; actual PL v1 header; API time excludes load and I/O"))
+        P.add(
+            dict(
+                cand="pulse",
+                key=key,
+                name=name,
+                bytes=stream.stat().st_size,
+                bytes_base=len(payload),
+                bytes_res=0,
+                t_dec=milliseconds / 1000,
+                note="PULSE-L; actual PL v1 header; API time excludes load and I/O",
+            )
+        )
         print(f"pulse {key} {name[:8]} {stream.stat().st_size} B", flush=True)
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -975,10 +1198,18 @@ def points_pulse(a, P, names):
 def points(a):
     P = Points(a.out, None if a.defer_metrics else Scorer(a))
     names = selected(a)
-    for cand, fn in (("msillm", points_msillm), ("mbt", points_mbt), ("codlite", points_codlite), ("turbo", points_turbo),
-                     ("coolchic", points_coolchic), ("ditic", points_ditic), ("ditics", points_ditics),
-                     ("crdr", points_crdr), ("pulse", points_pulse),
-                     ("s1res", points_s1res)):
+    for cand, fn in (
+        ("msillm", points_msillm),
+        ("mbt", points_mbt),
+        ("codlite", points_codlite),
+        ("turbo", points_turbo),
+        ("coolchic", points_coolchic),
+        ("ditic", points_ditic),
+        ("ditics", points_ditics),
+        ("crdr", points_crdr),
+        ("pulse", points_pulse),
+        ("s1res", points_s1res),
+    ):
         if cand in a.cands:
             try:
                 fn(a, P, names)
@@ -986,6 +1217,7 @@ def points(a):
                 if cand == "pulse":
                     raise  # fail the integration run instead of silently allocating without it
                 import traceback
+
                 traceback.print_exc()
                 print(f"== {cand} FAILED: {e}", flush=True)
     if {"vtm420", "vtmscc"} & set(a.cands):
@@ -1004,6 +1236,7 @@ def load_qhat(path):
 def qhat_score(model, f):
     """Linear utility of a Q-hat model; KeyError if f lacks one of its features (e.g. wd3 in an old run)."""
     from qhat import transform
+
     return sum(w * transform(k, float(f[k])) for k, w in zip(model["features"], model["weights"]))
 
 
@@ -1038,7 +1271,7 @@ def allocate_one(options, budget, units=20000):
             if c > U:
                 continue
             cand = np.full(U + 1, NEG)
-            cand[c:] = best[:U + 1 - c] + s
+            cand[c:] = best[: U + 1 - c] + s
             better = cand > new
             new[better], arg[better] = cand[better], j
         best = new
@@ -1075,7 +1308,10 @@ def allocate(a):
                 continue
             by_cand.setdefault(r["cand"], {}).setdefault(r["name"], []).append((int(r["bytes"]), sc, r["key"]))
     for cand, n in lacking.items():
-        print(f"allocate: {n} {cand} points lack features of {q.get('version') if q else 'the model'}; skipped", flush=True)
+        print(
+            f"allocate: {n} {cand} points lack features of {q.get('version') if q else 'the model'}; skipped",
+            flush=True,
+        )
     by_cand["mix"] = {n: [(b, s, f"{c}/{k}") for c, d in by_cand.items() for b, s, k in d.get(n, [])] for n in names}
     out = []
     for cand, options in by_cand.items():
@@ -1091,13 +1327,17 @@ def allocate(a):
                 c, k = key.split("/", 1) if cand == "mix" else (cand, key)
                 out.append(dict(cand=cand, rate=rate, name=n, point_cand=c, key=k, bytes=b, score=s))
     M.write_csv(out, a.out / "allocation.csv")
-    (a.out / "allocation_meta.json").write_text(json.dumps(dict(objective=q.get("version", "qhat") if q else "-lpips_alex",
-                                                                qhat=str(a.qhat) if q else None), indent=1))
+    (a.out / "allocation_meta.json").write_text(
+        json.dumps(
+            dict(objective=q.get("version", "qhat") if q else "-lpips_alex", qhat=str(a.qhat) if q else None), indent=1
+        )
+    )
 
 
 # ---------------------------------------------------------------- summary
 def crop_sheet(a, alloc, rate, names, cands, size=320):
     from PIL import Image, ImageDraw
+
     src = inputs(a)
     P = Points(a.out)
     rows = []
@@ -1105,12 +1345,12 @@ def crop_sheet(a, alloc, rate, names, cands, size=320):
         x = M.load(src[n])
         H, W = x.shape[:2]
         y0, x0 = (H - size) // 2, (W - size) // 2
-        tiles = [("original", x[y0:y0 + size, x0:x0 + size])]
+        tiles = [("original", x[y0 : y0 + size, x0 : x0 + size])]
         for c in cands:
             r = alloc.get((c, rate, n))
             if r:
                 im = M.load(P.recon(r["point_cand"], r["key"], n))
-                tiles.append((f"{c} {int(r['bytes']) * 8 / (H * W):.3f}", im[y0:y0 + size, x0:x0 + size]))
+                tiles.append((f"{c} {int(r['bytes']) * 8 / (H * W):.3f}", im[y0 : y0 + size, x0 : x0 + size]))
         row = Image.new("RGB", (size * len(tiles), size + 18), "white")
         d = ImageDraw.Draw(row)
         for i, (t, im) in enumerate(tiles):
@@ -1140,8 +1380,9 @@ def summary(a):
     cands = [c for c in CANDS + ["mix"] if any(k[0] == c for k in alloc)]
 
     def stats(cand, rate, group):
-        rs = [alloc[(cand, rate, n)] for n in names if (cand, rate, n) in alloc
-              and (group == "all" or label(n) == group)]
+        rs = [
+            alloc[(cand, rate, n)] for n in names if (cand, rate, n) in alloc and (group == "all" or label(n) == group)
+        ]
         if not rs:
             return None
         ms = [met[(r["point_cand"], r["key"], r["name"])] for r in rs]
@@ -1149,28 +1390,45 @@ def summary(a):
         t = [float(pts[(r["point_cand"], r["key"], r["name"])]["t_dec"]) for r in rs]
         t = [v for v in t if math.isfinite(v)]
         mean = lambda k: float(np.nanmean([float(m[k]) for m in ms]))  # noqa: E731
-        return dict(n=len(rs), bytes=sum(int(r["bytes"]) for r in rs), bpp=sum(int(r["bytes"]) for r in rs) * 8 / sum(px),
-                    psnr=M.pooled_psnr([float(m["mse"]) for m in ms], px), msssim=mean("msssim"),
-                    lpips=mean("lpips_alex"), dists=mean("dists"),
-                    qhat=float(np.mean([qhat_score(q, m) for m in ms])) if q else float("nan"),
-                    t_dec=float(np.mean(t)) if t else float("nan"))
+        return dict(
+            n=len(rs),
+            bytes=sum(int(r["bytes"]) for r in rs),
+            bpp=sum(int(r["bytes"]) for r in rs) * 8 / sum(px),
+            psnr=M.pooled_psnr([float(m["mse"]) for m in ms], px),
+            msssim=mean("msssim"),
+            lpips=mean("lpips_alex"),
+            dists=mean("dists"),
+            qhat=float(np.mean([qhat_score(q, m) for m in ms])) if q else float("nan"),
+            t_dec=float(np.mean(t)) if t else float("nan"),
+        )
 
-    L = ["# So sánh base trên 30 ảnh validation CLIC 2027", "",
-         f"Ngân sách cả bộ ảnh (byte): {budgets['budgets_bytes']}. Mỗi ảnh chọn một điểm vận hành sao cho tổng byte "
-         f"≤ ngân sách và tổng mục tiêu lớn nhất; mục tiêu: **{meta['objective']}**.", "",
-         "Q̂ là tiện ích tuyến tính của Q̂ v0 (cao hơn = người chấm thích hơn; chênh 1.0 ≈ odds 2.7 lần). "
-         "`t_dec`: giây/ảnh trên GPU của lần chạy này (không gồm VTM). `mix`: mỗi ảnh được chọn mode tốt nhất.", ""]
+    L = [
+        "# So sánh base trên 30 ảnh validation CLIC 2027",
+        "",
+        f"Ngân sách cả bộ ảnh (byte): {budgets['budgets_bytes']}. Mỗi ảnh chọn một điểm vận hành sao cho tổng byte "
+        f"≤ ngân sách và tổng mục tiêu lớn nhất; mục tiêu: **{meta['objective']}**.",
+        "",
+        "Q̂ là tiện ích tuyến tính của Q̂ v0 (cao hơn = người chấm thích hơn; chênh 1.0 ≈ odds 2.7 lần). "
+        "`t_dec`: giây/ảnh trên GPU của lần chạy này (không gồm VTM). `mix`: mỗi ảnh được chọn mode tốt nhất.",
+        "",
+    ]
     res = {}
     for rate in RATES:
         for group in ("all", "natural", "screen"):
-            L += [f"## {rate} bpp — {group}", "", "| cand | n | bpp | PSNR | MS-SSIM | LPIPS↓ | DISTS↓ | Q̂ | t_dec (s) |",
-                  "|---|---|---|---|---|---|---|---|---|"]
+            L += [
+                f"## {rate} bpp — {group}",
+                "",
+                "| cand | n | bpp | PSNR | MS-SSIM | LPIPS↓ | DISTS↓ | Q̂ | t_dec (s) |",
+                "|---|---|---|---|---|---|---|---|---|",
+            ]
             for c in cands:
                 s = stats(c, rate, group)
                 if s:
                     res[f"{c}@{rate}/{group}"] = s
-                    L.append(f"| {c} | {s['n']} | {s['bpp']:.4f} | {s['psnr']:.2f} | {s['msssim']:.4f} | {s['lpips']:.4f} "
-                             f"| {s['dists']:.4f} | {s['qhat']:.3f} | {s['t_dec']:.2f} |")
+                    L.append(
+                        f"| {c} | {s['n']} | {s['bpp']:.4f} | {s['psnr']:.2f} | {s['msssim']:.4f} | {s['lpips']:.4f} "
+                        f"| {s['dists']:.4f} | {s['qhat']:.3f} | {s['t_dec']:.2f} |"
+                    )
             L.append("")
         try:
             crop_sheet(a, alloc, rate, names, [c for c in cands if c != "mix"])
@@ -1178,8 +1436,12 @@ def summary(a):
             print("crop sheet failed:", e)
     mix = [r for r in alloc_rows if r["cand"] == "mix"]
     if mix:
-        L += ["## Ảnh nào được `mix` giao cho base nào", "", "| rate | " + " | ".join(CANDS) + " |",
-              "|---|" + "---|" * len(CANDS)]
+        L += [
+            "## Ảnh nào được `mix` giao cho base nào",
+            "",
+            "| rate | " + " | ".join(CANDS) + " |",
+            "|---|" + "---|" * len(CANDS),
+        ]
         for rate in RATES:
             cnt = {c: sum(1 for r in mix if float(r["rate"]) == rate and r["point_cand"] == c) for c in CANDS}
             L.append(f"| {rate} | " + " | ".join(str(cnt[c]) for c in CANDS) + " |")
@@ -1207,33 +1469,65 @@ def main(argv=None):
     ap.add_argument("--pulse-bundle", type=Path, help="local PULSE-L perceptual bundle directory")
     ap.add_argument("--pulse-runtime", type=Path, help="local installed PULSE package including rANS extension")
     ap.add_argument("--pulse-q", type=int, nargs="+", choices=range(8), default=[0, 1, 2, 3, 4])
-    ap.add_argument("--gpu-memory-guard", action="store_true", help="conservative half-device guard, below 30 GB on L40")
-    ap.add_argument("--defer-metrics", action="store_true", help="retain reconstructions and score with a separate compatible interpreter")
+    ap.add_argument(
+        "--gpu-memory-guard", action="store_true", help="conservative half-device guard, below 30 GB on L40"
+    )
+    ap.add_argument(
+        "--defer-metrics",
+        action="store_true",
+        help="retain reconstructions and score with a separate compatible interpreter",
+    )
     ap.add_argument("--vtm", default="vtm", help="VTM 23.8 checkout with bin/ built")
     ap.add_argument("--s1-ckpt", default=None, help="S1 checkpoint (run 1, lambdas 0.03..4: covers 0.02..0.12 bpp)")
     ap.add_argument("--s1-res-levels", type=int, nargs="+", default=[2, 3])
     ap.add_argument("--qhat", default=None, help="qhat_v1.json (or v0); without it the allocator maximises -LPIPS")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--qps", type=int, nargs="+", default=VTM_QPS, help="VTM QP grid for vtm420 / vtmscc")
-    ap.add_argument("--only", nargs="+", default=None,
-                    help="points for these images only: labels (screen, texture, natural) or name prefixes")
+    ap.add_argument(
+        "--only",
+        nargs="+",
+        default=None,
+        help="points for these images only: labels (screen, texture, natural) or name prefixes",
+    )
     ap.add_argument("--coolchic-lambdas", type=float, nargs="+", default=COOLCHIC_LAMBDAS)
     ap.add_argument("--coolchic-tunes", nargs="+", default=["wasserstein"], choices=["wasserstein", "mse"])
-    ap.add_argument("--coolchic-itr", type=int, default=None, help="Cool-chic iterations (default: perceptive.cfg, 10k)")
-    ap.add_argument("--coolchic-decs", nargs="+", default=["lop"], choices=["vlop", "lop", "mop", "hop"],
-                    help="Cool-chic decoder sizes (cfg/dec/intra): very low / low / medium / high complexity")
+    ap.add_argument(
+        "--coolchic-itr", type=int, default=None, help="Cool-chic iterations (default: perceptive.cfg, 10k)"
+    )
+    ap.add_argument(
+        "--coolchic-decs",
+        nargs="+",
+        default=["lop"],
+        choices=["vlop", "lop", "mop", "hop"],
+        help="Cool-chic decoder sizes (cfg/dec/intra): very low / low / medium / high complexity",
+    )
     ap.add_argument("--coolchic-gpus", nargs="+", default=None, help="one Cool-chic encode at a time per GPU id")
     ap.add_argument("--coolchic-python", default=None, help="interpreter with torch >= 2.7.1 for Cool-chic")
-    ap.add_argument("--ditic-tile", type=int, default=0,
-                    help="DC-AE decoder tile size in pixels; 0 = full frame (default: 1.3-1.5x faster when each image is "
-                         "decoded once, LPIPS +0.0007 vs 1280; peak ~6 GB)")
-    ap.add_argument("--ditic-students", default=None,
-                    help="dir with distilled DC-AE decoders q2.pt / q3.pt / q4.pt (experiments/ditic_distill) for ditics")
-    ap.add_argument("--ditic-bucket", type=int, default=16,
-                    help="pad the latent to a multiple of this many latents (16 = 512 px) so images share tensor shapes")
+    ap.add_argument(
+        "--ditic-tile",
+        type=int,
+        default=0,
+        help="DC-AE decoder tile size in pixels; 0 = full frame (default: 1.3-1.5x faster when each image is "
+        "decoded once, LPIPS +0.0007 vs 1280; peak ~6 GB)",
+    )
+    ap.add_argument(
+        "--ditic-students",
+        default=None,
+        help="dir with distilled DC-AE decoders q2.pt / q3.pt / q4.pt (experiments/ditic_distill) for ditics",
+    )
+    ap.add_argument(
+        "--ditic-bucket",
+        type=int,
+        default=16,
+        help="pad the latent to a multiple of this many latents (16 = 512 px) so images share tensor shapes",
+    )
     ap.add_argument("--ditic-overlap", type=int, default=128, help="DC-AE tile overlap in pixels")
-    ap.add_argument("--ditic-dtype", default="bf16", choices=["fp32", "bf16", "fp16"],
-                    help="weights of DiT-IC's DiT and DC-AE decoder (the latent codec and the encoder side stay fp32)")
+    ap.add_argument(
+        "--ditic-dtype",
+        default="bf16",
+        choices=["fp32", "bf16", "fp16"],
+        help="weights of DiT-IC's DiT and DC-AE decoder (the latent codec and the encoder side stay fp32)",
+    )
     ap.add_argument("--crdr-q", type=float, nargs="+", default=CRDR_Q, help="CRDR rate indices (0..4)")
     ap.add_argument("--crdr-beta", type=float, nargs="+", default=CRDR_BETA, help="CRDR realism (0..5.12)")
     ap.add_argument("--crdr-threads", type=int, default=8, help="CPU threads for CRDR's CPU entropy decoding")
@@ -1243,6 +1537,7 @@ def main(argv=None):
     if a.gpu_memory_guard:
         sys.path.insert(0, str(ROOT / "experiments/new_codecs"))
         from half_vram import install
+
         guard = install(a.out / "vram.jsonl")
     steps = STEPS if a.step == "all" else [a.step]
     if steps[0] != "prepare" and not (a.data.exists() and inputs(a)):

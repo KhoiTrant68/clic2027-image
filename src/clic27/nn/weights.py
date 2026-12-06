@@ -6,6 +6,7 @@ Sources, in order of preference:
 
 The CLIC server image has torch but no safetensors, so `save_pt` writes a plain torch file for the decoder zip.
 """
+
 from __future__ import annotations
 
 import json
@@ -13,8 +14,12 @@ from pathlib import Path
 
 import torch
 
-WEIGHT_NAMES = ("diffusion_pytorch_model.safetensors", "diffusion_pytorch_model.safetensors.index.json",
-                "diffusion_pytorch_model.pt", "model.pt")
+WEIGHT_NAMES = (
+    "diffusion_pytorch_model.safetensors",
+    "diffusion_pytorch_model.safetensors.index.json",
+    "diffusion_pytorch_model.pt",
+    "model.pt",
+)
 
 
 def resolve(repo_or_dir: str, subfolder: str | None = None) -> Path:
@@ -23,6 +28,7 @@ def resolve(repo_or_dir: str, subfolder: str | None = None) -> Path:
     if p.is_dir():
         return p
     from huggingface_hub import snapshot_download
+
     pattern = f"{subfolder}/*" if subfolder else "*"
     root = snapshot_download(repo_or_dir, allow_patterns=[pattern])
     return Path(root) / (subfolder or "")
@@ -40,6 +46,7 @@ def load_state_dict(d: Path) -> dict:
             continue
         if name.endswith(".index.json"):
             from safetensors.torch import load_file
+
             shards = sorted(set(json.loads(f.read_text())["weight_map"].values()))
             sd = {}
             for s in shards:
@@ -47,6 +54,7 @@ def load_state_dict(d: Path) -> dict:
             return sd
         if name.endswith(".safetensors"):
             from safetensors.torch import load_file
+
             return load_file(str(f))
         return torch.load(f, map_location="cpu", weights_only=True)
     raise FileNotFoundError(f"no weights in {d} (looked for {WEIGHT_NAMES})")
@@ -56,7 +64,9 @@ def save_pt(model: torch.nn.Module, config: dict, d: Path, dtype: torch.dtype | 
     """Write config.json + model.pt (for environments without safetensors)."""
     d = Path(d)
     d.mkdir(parents=True, exist_ok=True)
-    sd = {k: (v.to(dtype) if dtype is not None and v.is_floating_point() else v).contiguous()
-          for k, v in model.state_dict().items()}
+    sd = {
+        k: (v.to(dtype) if dtype is not None and v.is_floating_point() else v).contiguous()
+        for k, v in model.state_dict().items()
+    }
     torch.save(sd, d / "model.pt")
     (d / "config.json").write_text(json.dumps(config, indent=1))
