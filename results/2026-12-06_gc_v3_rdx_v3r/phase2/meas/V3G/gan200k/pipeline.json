@@ -1,0 +1,109 @@
+{
+ "data": {
+  "train_dirs": [
+   "/home/jovyan/stepd/data/patches512_div2k",
+   "/home/jovyan/stepd/data/patches512_clic2020"
+  ],
+  "crop": 384,
+  "workers": 6,
+  "valid_dir": "/home/jovyan/stepd/data/valid30"
+ },
+ "train": {
+  "log_every": 500,
+  "eval_every": 20000,
+  "eval_images": 6,
+  "seed": 1
+ },
+ "model": {
+  "e1": true,
+  "e2": true,
+  "slices": [
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32
+  ],
+  "gs_version": 2
+ },
+ "rate": {
+  "lambdas": [
+   16,
+   8,
+   4,
+   2,
+   1,
+   0.5,
+   0.25,
+   0.12
+  ]
+ },
+ "stages": {
+  "rd": {
+   "steps": 200000,
+   "batch": 16
+  },
+  "gan": {
+   "steps": 1000000,
+   "batch": 8
+  },
+  "rate": {
+   "steps": 100000,
+   "batch": 8
+  }
+ },
+ "_comment": "Phase 2 V3G: G0 + G1+G4+G3; base B2 rd 200000, gan 1000000, rate 100000",
+ "loss": {
+  "beta_one_prob": 0.5
+ },
+ "_p2": {
+  "name": "V3G",
+  "base": "B2",
+  "withs": [
+   "G1",
+   "G4",
+   "G3"
+  ],
+  "changes": {
+   "model.gs_version": {
+    "source": "G1",
+    "value": 2
+   },
+   "data.crop": {
+    "source": "G4",
+    "value": 384
+   },
+   "stages.gan.batch": {
+    "source": "G4",
+    "value": 8
+   },
+   "stages.rate.batch": {
+    "source": "G4",
+    "value": 8
+   },
+   "loss.beta_one_prob": {
+    "source": "G3",
+    "value": 0.5
+   }
+  }
+ },
+ "pipeline": {
+  "train_stages": [
+   "rd",
+   "gan",
+   "rate"
+  ],
+  "valid_dir": "/home/jovyan/stepd/data/valid30",
+  "use_reward": false
+ },
+ "alloc": {
+  "betas": [
+   1.0
+  ]
+ }
+}

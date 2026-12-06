@@ -1,0 +1,6 @@
+3, NVIDIA A30, 24165 MiB, 24576 MiB
+[p2 V3G] gan start from /home/jovyan/gcv3/gcv3_a30/work/B2/rd/model.pt 2026-12-04 12:09:21 UTC
+[p2 V3G] snapshot gan 200000 (step 200000) 2026-12-05 05:36:25 UTC
+[p2 V3G] measure gan200k start (ckpt gan_200k.pt, gpu 3, try 1) 2026-12-05 05:36:25 UTC
+[p2 V3G] measure gan200k done: Elo 1647 / 1888 / 2113 (mean 1882) 2026-12-05 06:00:25 UTC
+[p2 V3G] gate 200k: mean 1882 vs v1 final 1822 + 40: pass 2026-12-05 06:00:25 UTC

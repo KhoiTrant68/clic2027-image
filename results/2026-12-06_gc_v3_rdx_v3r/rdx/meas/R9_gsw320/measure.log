@@ -1,0 +1,104 @@
+exported ema weights of step 200000 -> rdx/meas/R9_gsw320/train/gan/model.pt
+
+===== stage encode =====
+/home/jovyan/stepd/env/lib/python3.12/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/home/jovyan/stepd/env/lib/python3.12/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+[encode] candidates 02809272b4ca9b08af45771501b741296187c7e26907efb44abbbfcb6cd804f7: 56 (48s)
+[encode] candidates 0369d229ba4c9965d5caeb38c359a027a810968eee930b81520b604e76b4df14: 56 (80s)
+[encode] candidates 07b9f93f170a0381836bdf301280a5b80b2c4be6e66f793a3c335dc200fb4e5b: 56 (113s)
+[encode] candidates 0d154749c7771f58e89ad343653ec4e20d6f037da829f47f5598e5d0a4ab61f0: 56 (146s)
+[encode] candidates 1b4ad095795ac552b38a21d51be7bfaee8e7d0a70619d84767814321df4ed062: 56 (174s)
+[encode] candidates 1cba10ad9bb4ced57e42f7656c5f2a58d32dc6bad084957d2f8d1c78e0fcd224: 56 (213s)
+[encode] candidates 2397c73f8feeb8f630fe055da5551c671794afae80528e8612dc62fc0cf61294: 56 (246s)
+[encode] candidates 2684452db505ddbbb53f42a3f3bcfe86fdd0d6d8d98c029db4b4c6fc1f55b750: 56 (278s)
+[encode] candidates 2a760bf1ccea6998be3890dcc2371b23f35fe3006562884b45bc534a621d5c12: 56 (301s)
+[encode] candidates 4ebc0e6c463bcf8ada38673c268aae56d44864347fd74b81a9fb5659bf96a010: 56 (332s)
+[encode] candidates 50d13125b665e0c4c1673264807bfc3cc7a217819329696843fea4c69aff8b91: 56 (365s)
+[encode] candidates 50fe4c3d47d864858e1aaa60fecef5c453b4e18d2b368718eeb5c1e249e0c902: 56 (397s)
+[encode] candidates 581048154e3c4b579c79155742dcf643c18b9bb47782aca7f0768eff185bc32e: 56 (431s)
+[encode] candidates 608cb09e6ffc66d4bc838d4088bf4c0ab889d7e83d4f5d78805cbc4497e432a1: 56 (470s)
+[encode] candidates 79b1bb29124f590c2e99e6c71c18affe25115d594a821cadc58bf24bf94dae8d: 56 (499s)
+[encode] candidates 8426ed2245c791232862b0a0b2a62a1f17031e8e6e38921fe939df0b3a05ac41: 56 (546s)
+[encode] candidates 86127fbdb368eb28c3039cf61aff1c4cfdc4ade24070c8f2389968d5ead681e1: 56 (570s)
+[encode] candidates 937476dd72f98638f34299dda5e9c252621b5e809c364692fc2934e000583286: 56 (606s)
+[encode] candidates a2a946cc516f9eec0f141da3c31a96df94fe342c651af46f0d38f6c04400323a: 56 (638s)
+[encode] candidates a365e6541bab5c0f4e01bf43a0c3a655d88292a8ac45403a889c308d11854555: 56 (671s)
+[encode] candidates b0b3744cc6b5ad6426b1ac02909b4389ea7fc4140d72a888ccdfb21f573a6db4: 56 (704s)
+[encode] candidates bb7344a2ba499b2d48b891abee1b903dc17d265437ac57028b5999b6cd5bcdc4: 56 (727s)
+[encode] candidates c9510efb03d1852c29ecad84cc0558768728681a3b9b04eae0dbbd9be142dd95: 56 (760s)
+[encode] candidates d0208a1e9b4fde642b9752da2907d82d5b530a6e2e6e18ef71d5524a92d1cf9a: 56 (793s)
+[encode] candidates da52c4f66dc00c2f381e8475fbf8a7aa2c5433a9c59cc175646c62e02892faf7: 56 (826s)
+[encode] candidates e0d8e29cadfc99663c7d1a4a5afe20c454ec54d0d873776ec397c59405c74790: 56 (858s)
+[encode] candidates ebfd571f1c6824316047a29cb5f376eec15f56dd51821119c1842be068a8b950: 56 (906s)
+[encode] candidates eda6d42794b0d0140628fa90fc0c14a7ba88159b8474d0077027c32ee2ddf6f0: 56 (944s)
+[encode] candidates f67f11de4ca9ebda3db52c41fd3d26c3105687b2d37571e54631a1e4486d0b30: 56 (983s)
+[encode] candidates ff32adfa29d4b5de26293352f53cc983d12d3ededd71fe65ca0ef0d887be65c4: 56 (1016s)
+/home/jovyan/gcv3/gcv3_a30/repo/src/clic27/entropy/models.py:120: UserWarning: torch.searchsorted(): input value tensor is non-contiguous, this will lower the performance due to extra data copy when converting non-contiguous tensor to contiguous, please use contiguous input value tensor if possible. This message will only appear once per program. (Triggered internally at /pytorch/aten/src/ATen/native/BucketizationUtils.h:32.)
+  idx = torch.bucketize(a_s, self.thr.to(a_s.device).to(torch.float64), right=True)
+[encode] 0.075 bpp fill 0: knapsack target 803681 -> bs.zip 815781 B = 0.07567 bpp (cap 807720 B, fits False, objective 5.0745, coded 30)
+[encode] 0.075 bpp fill 1: knapsack target 807720 -> bs.zip 807642 B = 0.07492 bpp (cap 807720 B, fits True, objective 5.1088, coded 35)
+[encode] 0.075 bpp final: bs.zip 807642 B = 0.07492 bpp (budget 0.075, 99.89% of budget bytes, feasible True)
+[encode] 0.15 bpp fill 0: knapsack target 1607384 -> bs.zip 1615378 B = 0.14984 bpp (cap 1615462 B, fits True, objective 3.3320, coded 30)
+[encode] 0.15 bpp final: bs.zip 1615378 B = 0.14984 bpp (budget 0.15, 99.89% of budget bytes, feasible True)
+[encode] 0.3 bpp fill 0: knapsack target 3214791 -> bs.zip 3183170 B = 0.29527 bpp (cap 3230945 B, fits True, objective 2.4107, coded 30)
+[encode] 0.3 bpp fill 1: knapsack target 3230945 -> bs.zip 3226688 B = 0.29930 bpp (cap 3230945 B, fits True, objective 2.3963, coded 38)
+[encode] 0.3 bpp final: bs.zip 3226688 B = 0.29930 bpp (budget 0.3, 99.77% of budget bytes, feasible True)
+===== stage encode done in 1109s =====
+
+===== stage package =====
+[package] _rans.so built here; it must load on the server's glibc (check with scripts/gc/l4_verify.sh)
+[package] {'decoder_zip': '/home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder.zip', 'bytes': 429431100, 'sha256': 'fbfdcc14c7e7023361c9aa295e45ff8015d30f7fecd89b39e63b64e1a530aa59'}
+===== stage package done in 24s =====
+
+===== stage verify =====
+/home/jovyan/stepd/env/lib/python3.12/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=VGG16_Weights.IMAGENET1K_V1`. You can also use `weights=VGG16_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+$ bash /home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder/decode --report /home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/encode/bpp-0.075/verify/decode_report.json
+/home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder/lib/clic27/entropy/models.py:120: UserWarning: torch.searchsorted(): input value tensor is non-contiguous, this will lower the performance due to extra data copy when converting non-contiguous tensor to contiguous, please use contiguous input value tensor if possible. This message will only appear once per program. (Triggered internally at /pytorch/aten/src/ATen/native/BucketizationUtils.h:32.)
+  idx = torch.bucketize(a_s, self.thr.to(a_s.device).to(torch.float64), right=True)
+decoded 30 images in 30.05s
+/home/jovyan/gcv3/gcv3_a30/repo/src/clic27/eval/metrics.py:67: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /pytorch/torch/csrc/utils/tensor_numpy.cpp:203.)
+  return torch.from_numpy(np.ascontiguousarray(a)).permute(2, 0, 1)[None].float().div(255).to(dev)
+[verify] bpp-0.075: {"images": 30, "expected": 30, "decode_wall_s": 32.54926061630249, "pooled_psnr": 25.4156430426426, "psnr": 28.019636825919857, "msssim": 0.9209229509035747, "lpips": 0.09983273762370472, "dists": 0.12846245182576993, "bpp": 0.0749157380912804}
+$ bash /home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder/decode --report /home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/encode/bpp-0.15/verify/decode_report.json
+/home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder/lib/clic27/entropy/models.py:120: UserWarning: torch.searchsorted(): input value tensor is non-contiguous, this will lower the performance due to extra data copy when converting non-contiguous tensor to contiguous, please use contiguous input value tensor if possible. This message will only appear once per program. (Triggered internally at /pytorch/aten/src/ATen/native/BucketizationUtils.h:32.)
+  idx = torch.bucketize(a_s, self.thr.to(a_s.device).to(torch.float64), right=True)
+decoded 30 images in 29.53s
+[verify] bpp-0.15: {"images": 30, "expected": 30, "decode_wall_s": 31.998534679412842, "pooled_psnr": 27.179570590150238, "psnr": 29.845184304243045, "msssim": 0.9524361670017243, "lpips": 0.06364547680806347, "dists": 0.0878688897563566, "bpp": 0.14984019549059652}
+$ bash /home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder/decode --report /home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/encode/bpp-0.3/verify/decode_report.json
+/home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320/package/decoder/lib/clic27/entropy/models.py:120: UserWarning: torch.searchsorted(): input value tensor is non-contiguous, this will lower the performance due to extra data copy when converting non-contiguous tensor to contiguous, please use contiguous input value tensor if possible. This message will only appear once per program. (Triggered internally at /pytorch/aten/src/ATen/native/BucketizationUtils.h:32.)
+  idx = torch.bucketize(a_s, self.thr.to(a_s.device).to(torch.float64), right=True)
+decoded 30 images in 31.12s
+[verify] bpp-0.3: {"images": 30, "expected": 30, "decode_wall_s": 33.56793665885925, "pooled_psnr": 28.428728604259, "psnr": 31.29185500287039, "msssim": 0.9714149296283722, "lpips": 0.044406140197015415, "dists": 0.05989609388750002, "bpp": 0.29930304901215804}
+===== stage verify done in 214s =====
+
+===== stage report =====
+# GC run report
+
+work: `/home/jovyan/gcv3/gcv3_a30/rdx/meas/R9_gsw320`
+
+| budget | bpp | images | PSNR (pooled) | MS-SSIM | LPIPS | DISTS | decode wall (s) |
+|---|---|---|---|---|---|---|---|
+| bpp-0.075 | 0.07492 | 30/30 | 25.42 | 0.9209 | 0.0998 | 0.1285 | 32.5 |
+| bpp-0.15 | 0.14984 | 30/30 | 27.18 | 0.9524 | 0.0636 | 0.0879 | 32.0 |
+| bpp-0.3 | 0.29930 | 30/30 | 28.43 | 0.9714 | 0.0444 | 0.0599 | 33.6 |
+
+decoder.zip: 429.4 MB, sha256 `fbfdcc14c7e7023361c9aa295e45ff8015d30f7fecd89b39e63b64e1a530aa59`
+
+Timings on this machine are not L4 timings; measure on an L4 before deciding speed.
+===== stage report done in 0s =====
+0.075: 30 images
+0.15: 30 images
+0.3: 30 images
+# Qhat v0 / Elo estimate: R9_gsw320
+
+Elo = Elo VTM 2025 + 174 x (Qhat - Qhat VTM). Qhat v0 agrees with humans ~81 %: order of magnitude only.
+
+| budget | bpp (bs.zip) | Qhat v0 | VTM Qhat | old mix Qhat | Elo est. | Vcoder 2025 | gap to Vcoder | gap to old mix (Elo) | LPIPS | PSNR |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.075 | 0.0743 | -1.019 | -2.515 | -0.171 | 1665 | 1929 | -264 | -147 | 0.0998 | 28.02 |
+| 0.15 | 0.1493 | +0.029 | -1.102 | +0.651 | 1904 | 2127 | -223 | -108 | 0.0636 | 29.85 |
+| 0.3 | 0.2987 | +0.813 | -0.004 | +1.418 | 2125 | 2247 | -122 | -105 | 0.0444 | 31.29 |
+MEASURE_DONE

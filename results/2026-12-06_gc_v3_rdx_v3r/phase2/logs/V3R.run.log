@@ -1,0 +1,11 @@
+2, NVIDIA A30, 24165 MiB, 24576 MiB
+[p2 V3R] rd continues B2 from 200k to 400000 2026-12-03 17:28:32 UTC
+[p2 V3R] rd start 2026-12-03 17:28:32 UTC
+[p2 V3R] rd exit rc=0 2026-12-04 06:32:17 UTC
+[p2 V3R] measure rd400k start (ckpt last.pt, gpu 2, try 1) 2026-12-04 06:32:17 UTC
+[p2 V3R] rate start 2026-12-04 06:32:17 UTC
+[p2 V3R] measure rd400k done: Elo 1684 / 1918 / 2133 (mean 1912) 2026-12-04 06:55:17 UTC
+[p2 V3R] rate done 2026-12-04 14:28:17 UTC
+[p2 V3R] measure final start (ckpt last.pt, gpu 2, try 1) 2026-12-04 14:28:17 UTC
+[p2 V3R] measure final done: Elo 1648 / 1898 / 2141 (mean 1896) 2026-12-04 14:41:47 UTC
+[p2 V3R] P2_DONE 2026-12-04 14:42:17 UTC

@@ -1,0 +1,20 @@
+R1_bs32     step  100000/100000  1.12 it/s bpp 0.3403 lpips 0.0683  rdx R1_bs32: B2 + batch 32, 100k steps (same images seen as B2)
+R2_crop384  step  200000/200000  3.35 it/s bpp 0.3547 lpips 0.0969  rdx R2_crop384: B2 + crop 384, batch 16 (B2: 256)
+R3_gsw256   step  200000/200000  2.74 it/s bpp 0.3513 lpips 0.0681  rdx R3_gsw256: B2 + g_s width 256 (B2: 192): bigger decoder
+R4_enc256   step  200000/200000  2.24 it/s bpp 0.3551 lpips 0.0630  rdx R4_enc256: B2 + g_a N 256 + 3 blocks (B2: 192/2): bigger encoder, free at decode
+R5_gsdeep   step  200000/200000  2.24 it/s bpp 0.3415 lpips 0.0663  rdx R5_gsdeep: B2 + g_s v2 blocks [8,6,4,2] + 4 attn (B2: [6,4,2,2] + 2)
+R6_bs64     step   50000/50000   0.56 it/s bpp 0.3447 lpips 0.0781  rdx R6_bs64: B2 + batch 64, lr 2e-4, 50k steps (same images seen as B2)
+R7_big      step  200000/200000  2.33 it/s bpp 0.3528 lpips 0.0629  rdx R7_big: B2 + R3+R4+R5 together: g_s w256 deep + g_a N256
+R9_gsw320   step  200000/200000  3.51 it/s bpp 0.3548 lpips 0.0692  rdx R9_gsw320: B2 + g_s width 320 (B2: 192): much bigger decoder
+
+| run | Elo 0.075 | Elo 0.15 | Elo 0.3 | mean | vs B2 | LPIPS 0.15 |
+|---|---:|---:|---:|---:|---:|---:|
+| B2 (ref) | 1670 | 1904 | 2119 | 1898 | +0 | 0.0641 |
+| R1_bs32 | 1662 | 1898 | 2112 | 1891 | -7 | 0.0664 |
+| R2_crop384 | 1675 | 1911 | 2138 | 1908 | +10 | 0.0622 |
+| R3_gsw256 | 1673 | 1892 | 2112 | 1893 | -5 | 0.0648 |
+| R4_enc256 | 1675 | 1903 | 2126 | 1902 | +4 | 0.0624 |
+| R5_gsdeep | 1678 | 1897 | 2107 | 1894 | -4 | 0.0643 |
+| R6_bs64 | 1661 | 1898 | 2107 | 1889 | -9 | 0.0677 |
+| R7_big | 1688 | 1915 | 2129 | 1911 | +13 | 0.0606 |
+| R9_gsw320 | 1665 | 1904 | 2125 | 1898 | +0 | 0.0636 |

@@ -1,0 +1,19 @@
+/home/jovyan/gcv3/gcv3_a30/repo/src/clic27/entropy/models.py:120: UserWarning: torch.searchsorted(): input value tensor is non-contiguous, this will lower the performance due to extra data copy when converting non-contiguous tensor to contiguous, please use contiguous input value tensor if possible. This message will only appear once per program. (Triggered internally at /pytorch/aten/src/ATen/native/BucketizationUtils.h:32.)
+  idx = torch.bucketize(a_s, self.thr.to(a_s.device).to(torch.float64), right=True)
+pass 0 (warm-up): 24.93s for 30 images, peak VRAM 2.72 GiB
+pass 1: 24.16s for 30 images, peak VRAM 2.72 GiB
+pass 2: 24.09s for 30 images, peak VRAM 2.72 GiB
+{
+  "gpu": "NVIDIA A30",
+  "torch": "2.6.0+cu124",
+  "images": 30,
+  "load_s": 1.3553852192126215,
+  "per_image_s": 0.8028670551721007,
+  "entropy_s": 0.620035850830997,
+  "synthesis_s": 0.18272691595678528,
+  "est_30_images_s": 25.44139687437564,
+  "peak_vram_gib": 2.724827289581299,
+  "entropy_device": "cuda",
+  "synth_dtype": "fp16",
+  "exact": "i8"
+}
