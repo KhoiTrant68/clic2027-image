@@ -17,6 +17,7 @@ Usage:
   python probe.py --device cpu  --tag cpu
   python compare.py out/*.npz
 """
+
 from __future__ import annotations
 
 import argparse
@@ -150,8 +151,13 @@ def main():
             print(f"size {SIZES[k]} {mode:10s} {time.time() - t0:.3f}s")
 
     meta = dict(
-        tag=args.tag, device=str(dev), torch=torch.__version__, cuda=torch.version.cuda,
-        cudnn=torch.backends.cudnn.version(), numpy=np.__version__, python=platform.python_version(),
+        tag=args.tag,
+        device=str(dev),
+        torch=torch.__version__,
+        cuda=torch.version.cuda,
+        cudnn=torch.backends.cudnn.version(),
+        numpy=np.__version__,
+        python=platform.python_version(),
         gpu=torch.cuda.get_device_name(0) if dev.type == "cuda" else platform.processor(),
     )
     out = Path(args.out)

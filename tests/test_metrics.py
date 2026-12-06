@@ -1,7 +1,8 @@
 """CPU/numpy-only checks for clic27.eval.metrics (no torch needed).
 
-    pytest            # or: python tests/test_metrics.py
+pytest            # or: python tests/test_metrics.py
 """
+
 import sys
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def test_text_helpers():
 
 if __name__ == "__main__":
     import tempfile
+
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
             fn(Path(tempfile.mkdtemp())) if "tmp_path" in fn.__code__.co_varnames else fn()

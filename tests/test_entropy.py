@@ -1,7 +1,8 @@
 """numpy-only tests for rANS, CDF tables and value coding (run locally, no torch).
 
-    pytest            # or: python tests/test_entropy.py
+pytest            # or: python tests/test_entropy.py
 """
+
 import math
 import sys
 from pathlib import Path
@@ -44,7 +45,7 @@ def test_values_roundtrip_with_escapes_and_rate():
     t = rng.integers(0, 40, n)
     sc = tables.scale_table()[t]
     q = np.round(rng.normal(0, sc)).astype(np.int64)
-    q[::997] = 10 ** 6 * np.sign(rng.normal(size=q[::997].size)).astype(np.int64) + 5  # force escapes
+    q[::997] = 10**6 * np.sign(rng.normal(size=q[::997].size)).astype(np.int64) + 5  # force escapes
     blob = coding.encode_values(q, t, CDF, HALF)
     assert np.array_equal(coding.decode_values(blob, t, CDF, HALF, INV), q)
     # without escapes, the size should be close to the ideal code length

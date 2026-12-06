@@ -1,4 +1,5 @@
 """Training data: random crops from image folders (photos + optional screen/game content)."""
+
 from __future__ import annotations
 
 import json
@@ -26,8 +27,10 @@ def list_images(dirs, strict=False, label="images") -> list[Path]:
         else:
             found = None
         if strict and not found:
-            raise FileNotFoundError(f"{label}: {'missing' if found is None else 'no images in'} {d}. Fix data paths "
-                                    f"(see docs/GC_HUONG_DAN.md, section on data) or remove it from the config.")
+            raise FileNotFoundError(
+                f"{label}: {'missing' if found is None else 'no images in'} {d}. Fix data paths "
+                f"(see docs/GC_HUONG_DAN.md, section on data) or remove it from the config."
+            )
         counts.append((str(d), len(found or [])))
         out += found or []
     if strict:
@@ -53,14 +56,17 @@ def patches_ready(out, src_dirs) -> bool:
         return True
     want = sources_fingerprint(src_dirs)["sources"]
     if meta.get("sources") != want:
-        raise RuntimeError(f"patches in {out} were cut from {meta.get('sources')}, but the config now lists {want}. "
-                           f"Delete {out} to re-cut them from the current data.")
+        raise RuntimeError(
+            f"patches in {out} were cut from {meta.get('sources')}, but the config now lists {want}. "
+            f"Delete {out} to re-cut them from the current data."
+        )
     return True
 
 
 class CropDataset(Dataset):
-    def __init__(self, dirs, screen_dirs=(), screen_prob=0.0, crop=256, min_side=256, downscale=(0.5, 1.0),
-                 length=None):
+    def __init__(
+        self, dirs, screen_dirs=(), screen_prob=0.0, crop=256, min_side=256, downscale=(0.5, 1.0), length=None
+    ):
         self.photos = list_images(dirs, strict=True, label="train_dirs")
         self.screens = list_images(screen_dirs, strict=True, label="screen_dirs")
         if not self.photos and not self.screens:
@@ -132,6 +138,7 @@ def prep_patches(src_dirs, out, per_image=4, size=512, workers=32):
     """Pre-cut random size x size patches (PNG) from big training images, so the loader reads small files.
     Skips if `out/.done` exists."""
     from concurrent.futures import ProcessPoolExecutor
+
     out = Path(out)
     if patches_ready(out, src_dirs):
         return out

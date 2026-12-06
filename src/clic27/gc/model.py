@@ -13,6 +13,7 @@ Signal path (B = batch, l = rate level, beta = realism, k = quality-map cell val
 Everything that decides a CDF runs through clic27.entropy.intnet (integers carried in float64), so the encoder
 machine and the CLIC L4 derive identical tables; the synthesis is ordinary float/fp16 and only affects pixels.
 """
+
 from __future__ import annotations
 
 import math
@@ -27,9 +28,9 @@ from clic27.entropy.models import GaussianConditional, ScaleMeanHead, gaussian_b
 
 from .layers import Analysis, CondEmbed, HyperAnalysis, Synthesis, SynthesisV2
 
-FRAC = 4            # fixed-point fractional bits of every integer-net input (hyper features, y_hat_s, k)
-Y_CLAMP = 2047.0    # |y_hat_s| fed to context nets is clamped (bounds the integer accumulators)
-Z_CLAMP = 2.0 ** 15  # |z_hat| fed to h_s is clamped
+FRAC = 4  # fixed-point fractional bits of every integer-net input (hyper features, y_hat_s, k)
+Y_CLAMP = 2047.0  # |y_hat_s| fed to context nets is clamped (bounds the integer accumulators)
+Z_CLAMP = 2.0**15  # |z_hat| fed to h_s is clamped
 COND_DIM = 128
 
 
@@ -70,8 +71,13 @@ def deep_net(cin, cout, n_cond, wm=1.0, n_out=2, float_=False):
     Conv = FConv2d if float_ else QConv2d
     q = dict(in_frac=FRAC, out_frac=FRAC, n_cond=n_cond)
     w1, w2, w3 = (max(8, int(round(w * wm / 8)) * 8) for w in (256, 192, 128))
-    return IntSequential(Conv(cin, w1, 1, **q), Conv(w1, w1, 3, groups=w1, **q), Conv(w1, w2, 1, **q),
-                         Conv(w2, w3, 1, **q), Conv(w3, n_out * cout, 1, in_frac=FRAC, act=None, n_cond=n_cond))
+    return IntSequential(
+        Conv(cin, w1, 1, **q),
+        Conv(w1, w1, 3, groups=w1, **q),
+        Conv(w1, w2, 1, **q),
+        Conv(w2, w3, 1, **q),
+        Conv(w3, n_out * cout, 1, in_frac=FRAC, act=None, n_cond=n_cond),
+    )
 
 
 class _GradScale(torch.autograd.Function):
@@ -127,23 +133,32 @@ class GCodec(nn.Module):
         self.cond = CondEmbed(L, COND_DIM)
         self.g_a = Analysis(N, M, m["ga_blocks"], COND_DIM)
         if int(m.get("gs_version", 1)) == 2:  # plans/GC_v2_architecture_2026-11-23.md 4.3
-            self.g_s = SynthesisV2(M, m["gs_width"], COND_DIM, tuple(m.get("gs2_blocks", (6, 4, 2, 2))),
-                                   int(m.get("gs2_attn", 2)), int(m.get("gs2_window", 8)), m.get("gs2_up", "shuffle"))
+            self.g_s = SynthesisV2(
+                M,
+                m["gs_width"],
+                COND_DIM,
+                tuple(m.get("gs2_blocks", (6, 4, 2, 2))),
+                int(m.get("gs2_attn", 2)),
+                int(m.get("gs2_window", 8)),
+                m.get("gs2_up", "shuffle"),
+            )
         else:
             self.g_s = Synthesis(M, m["gs_width"], m["gs_blocks"], COND_DIM)
         self.h_a = HyperAnalysis(M, Z)
         H = m["hyper_hidden"]
         self.h_s = IntSequential(
-            QConv2d(Z, H, 3, in_frac=0, out_frac=FRAC, n_cond=L), Up2(),
-            QConv2d(H, H, 3, in_frac=FRAC, out_frac=FRAC, n_cond=L), Up2(),
+            QConv2d(Z, H, 3, in_frac=0, out_frac=FRAC, n_cond=L),
+            Up2(),
+            QConv2d(H, H, 3, in_frac=FRAC, out_frac=FRAC, n_cond=L),
+            Up2(),
             QConv2d(H, H, 3, in_frac=FRAC, out_frac=FRAC, n_cond=L),
         )
         self.prior = ZPrior(Z)
         self.gauss = GaussianConditional()
         # GC v2 entropy options (plans/GC_v2_architecture_2026-11-23.md 4.2; all off = GC v1, same state_dict keys)
         self.e1, self.e2 = bool(m.get("e1", False)), bool(m.get("e2", False))
-        self.split = m.get("split") or None          # None | "q" (sigma sees residual symbols) | "hyper" (one-shot)
-        self.k_cca = float(m.get("cca", 0.0))       # >0: auxiliary CCA nets (training only)
+        self.split = m.get("split") or None  # None | "q" (sigma sees residual symbols) | "hyper" (one-shot)
+        self.k_cca = float(m.get("cca", 0.0))  # >0: auxiliary CCA nets (training only)
         assert self.split in (None, "q", "hyper")
         wm, Lc = float(m.get("wm", 1.0 if not self.split else 0.7)), int(m.get("loc", 2 if not self.split else 1))
         if self.split:
@@ -212,7 +227,7 @@ class GCodec(nn.Module):
         for net in self.int_nets():
             if isinstance(net, QConv2d):
                 net = IntSequential(net)
-            check_exact_range(net, 2.0 ** 16)  # hyper features < 2**16 (a_bits), |y_int| <= 2047 * 16
+            check_exact_range(net, 2.0**16)  # hyper features < 2**16 (a_bits), |y_int| <= 2047 * 16
 
     def qmap_latent(self, cells: torch.Tensor, hl: int, wl: int) -> torch.Tensor:
         """Quality-map cells (B, 1, ch, cw) integers -> latent grid (B, 1, hl, wl) by nearest repetition."""
@@ -252,8 +267,9 @@ class GCodec(nn.Module):
             slices = self._slices_split if self.split else self._slices
             y_hat_s, bits_y = slices(y_s, hyp, qlat, level, noise)
             y_hat = y_hat_s / g
-            bits_cca = self._cca_bits(y_s, y_hat_s, hyp, qlat, level, bits_y) \
-                if (self.k_cca > 0 and self.training) else None
+            bits_cca = (
+                self._cca_bits(y_s, y_hat_s, hyp, qlat, level, bits_y) if (self.k_cca > 0 and self.training) else None
+            )
         x_hat = self.g_s(y_hat, qlat / 4, c_dec)
         bits = bits_y.flatten(1).sum(1) + bits_z.flatten(1).sum(1)
         out = dict(x_hat=(x_hat + 1) / 2, bits=bits, y_hat=y_hat, y_s=y_s, bits_map=bits_y.sum(1, keepdim=True))
@@ -261,7 +277,7 @@ class GCodec(nn.Module):
             out["bits_cca"] = bits_cca
         return out
 
-    CCA_CAP = 0.5   # bits per element above the major model that the encoder can gain on the aux model
+    CCA_CAP = 0.5  # bits per element above the major model that the encoder can gain on the aux model
     cca_ramp = 1.0  # set by the trainer: k_cca is ramped from 0 so the auxiliary nets learn before the encoder reacts
 
     def _cca_bits(self, y_s, y_hat_s, hyp, qlat, level, bits_main):
@@ -280,13 +296,15 @@ class GCodec(nn.Module):
         total = 0
         s = -self.k_cca * float(self.cca_ramp)
         for k in range(1, len(self.slices)):
-            ctx = grad_scale(torch.clamp(y_hat_s[:, :starts[k - 1]], -Y_CLAMP, Y_CLAMP), s)
-            yk = grad_scale(y_s[:, starts[k]:starts[k + 1]], s)
+            ctx = grad_scale(torch.clamp(y_hat_s[:, : starts[k - 1]], -Y_CLAMP, Y_CLAMP), s)
+            yk = grad_scale(y_s[:, starts[k] : starts[k + 1]], s)
             acc = self.cca_aux[k - 1](torch.cat([hyp, ctx, qlat], 1), level)
             a_s, mu = acc.chunk(2, dim=1)
             sigma = self.head.s0 + F.softplus(a_s)
             yt = yk + torch.empty_like(yk).uniform_(-0.5, 0.5)
-            b = torch.minimum(gaussian_bits(yt, sigma, mu), bits_main[:, starts[k]:starts[k + 1]].detach() + self.CCA_CAP)
+            b = torch.minimum(
+                gaussian_bits(yt, sigma, mu), bits_main[:, starts[k] : starts[k + 1]].detach() + self.CCA_CAP
+            )
             total = total + b.flatten(1).sum(1)
         return total
 
@@ -299,7 +317,7 @@ class GCodec(nn.Module):
         Yp, Qp, outs, bits = [], [], [], []
         start = 0
         for k, c in enumerate(self.slices):
-            yk = y_s[:, start:start + c]
+            yk = y_s[:, start : start + c]
             start += c
             PY = [torch.cat(Yp, 1)] if Yp else []
             PQ = [torch.cat(Qp, 1)] if Qp else []
@@ -336,7 +354,7 @@ class GCodec(nn.Module):
         prev, outs, bits = [], [], []
         start = 0
         for k, c in enumerate(self.slices):
-            yk = y_s[:, start:start + c]
+            yk = y_s[:, start : start + c]
             start += c
             sig_a, mu_a = self.head(self.ctx_a[k](torch.cat([hyp, *prev, qlat], 1), level))
             ya = ste(torch.round(yk - mu_a) + mu_a, yk)

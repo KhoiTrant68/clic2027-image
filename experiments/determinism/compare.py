@@ -2,6 +2,7 @@
 
 python compare.py out/*.npz
 """
+
 import itertools
 import sys
 

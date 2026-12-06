@@ -4,6 +4,7 @@ Default: one experiment process per physical GPU. AEIC_SHARED_SMALL=1 opts into
 an 8 GiB allocator / 10 GiB process cap on a shared device, with free headroom.
 This is not a CUDA partition; unrelated processes can change between samples.
 """
+
 import json
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ def shared_budget(total_mib, used_mib, cap_mib=8 * 1024):
 
 def install(log_path):
     import torch
+
     if os.environ.get("VRAM_GUARD") == "off":  # dedicated GPU (not lab09): no allocator cap, no monitor thread
         torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", 2)))
         print("VRAM guard disabled (VRAM_GUARD=off)", flush=True)
@@ -39,8 +41,10 @@ def install(log_path):
 
     def read():
         raw = subprocess.check_output(
-            ["nvidia-smi", "-i", physical, "--query-gpu=memory.total,memory.used",
-             "--format=csv,noheader,nounits"], text=True, timeout=float(os.environ.get("VRAM_GUARD_TIMEOUT", 5)))
+            ["nvidia-smi", "-i", physical, "--query-gpu=memory.total,memory.used", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=float(os.environ.get("VRAM_GUARD_TIMEOUT", 5)),
+        )
         return [int(v.strip()) for v in raw.strip().split(",")]
 
     shared = os.environ.get("AEIC_SHARED_SMALL") == "1"
@@ -68,9 +72,15 @@ def install(log_path):
     path = Path(log_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
-    state = {"total_mib": total, "initial_used_mib": used, "allocator_cap_mib": budget,
-             "device_limit_mib": None if shared else total / 2, "physical_gpu": physical,
-             "shared_small": shared, "process_limit_mib": process_limit if shared else None}
+    state = {
+        "total_mib": total,
+        "initial_used_mib": used,
+        "allocator_cap_mib": budget,
+        "device_limit_mib": None if shared else total / 2,
+        "physical_gpu": physical,
+        "shared_small": shared,
+        "process_limit_mib": process_limit if shared else None,
+    }
     path.with_suffix(".json").write_text(json.dumps(state, indent=2))
     print("VRAM guard", state, flush=True)
 
@@ -82,16 +92,26 @@ def install(log_path):
                     _, current = read()
                     own = 0
                     if shared:
-                        processes = subprocess.check_output(["nvidia-smi", "-i", physical,
-                            "--query-compute-apps=pid,used_gpu_memory", "--format=csv,noheader,nounits"],
-                            text=True, timeout=probe_timeout)
+                        processes = subprocess.check_output(
+                            [
+                                "nvidia-smi",
+                                "-i",
+                                physical,
+                                "--query-compute-apps=pid,used_gpu_memory",
+                                "--format=csv,noheader,nounits",
+                            ],
+                            text=True,
+                            timeout=probe_timeout,
+                        )
                         for line in processes.strip().splitlines():
                             pid, memory = line.split(",")
                             if int(pid.strip()) == os.getpid():
                                 own += int(memory.strip())
                     f.write(json.dumps({"used_mib": current, "own_used_mib": own}) + "\n")
                     failures = 0
-                    exceeded = (own >= process_limit or total - current < 1536) if shared else current >= total / 2 - 512
+                    exceeded = (
+                        (own >= process_limit or total - current < 1536) if shared else current >= total / 2 - 512
+                    )
                     if exceeded:
                         print("VRAM guard: stopping own process at configured memory threshold", flush=True)
                         os._exit(75)

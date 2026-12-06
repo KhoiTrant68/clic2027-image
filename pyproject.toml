@@ -23,3 +23,14 @@ clic27 = ["blind_score.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+# results/ and refs/ are records; code_snapshot is the exact code a run used.
+extend-exclude = ["results", "refs", "experiments/gc_stepd/code_snapshot"]
+
+[tool.ruff.lint]
+# Kept small on purpose: real errors plus unused imports. The research scripts
+# use compact one-line statements that stricter rule sets would flag everywhere.
+select = ["F", "E9"]

@@ -1,4 +1,5 @@
 """Training losses: rate control, distortion (MSE, LPIPS, Wasserstein distortion), reward distance."""
+
 from __future__ import annotations
 
 import torch
@@ -18,6 +19,7 @@ class LPIPS(nn.Module):
     def __init__(self, net="alex"):
         super().__init__()
         import lpips
+
         self.m = lpips.LPIPS(net=net, verbose=False).eval()
         for p in self.m.parameters():
             p.requires_grad_(False)
@@ -36,6 +38,7 @@ class WassersteinLoss(nn.Module):
         super().__init__()
         import torchvision
         from torchvision.models.vgg import VGG16_Weights
+
         vgg = torchvision.models.vgg16(weights=VGG16_Weights.IMAGENET1K_V1).features[: max(self.LAYERS) + 1]
         self.net = vgg.eval()
         for p in self.net.parameters():
@@ -54,8 +57,9 @@ class WassersteinLoss(nn.Module):
 
     def _lp(self, x, stride=1):
         B, C, H, W = x.shape
-        return F.conv2d(x.reshape(B * C, 1, H, W), self.k, stride=stride, padding=1).reshape(B, C, *(
-            (H + stride - 1) // stride, (W + stride - 1) // stride))
+        return F.conv2d(x.reshape(B * C, 1, H, W), self.k, stride=stride, padding=1).reshape(
+            B, C, *((H + stride - 1) // stride, (W + stride - 1) // stride)
+        )
 
     def forward(self, a, b):
         tot = 0.0
@@ -65,7 +69,7 @@ class WassersteinLoss(nn.Module):
             qa, qb = fa * fa, fb * fb
             for _ in range(self.levels):
                 ma, mb, pa, pb = self._lp(sa), self._lp(sb), self._lp(qa), self._lp(qb)
-                va, vb = pa - ma ** 2, pb - mb ** 2
+                va, vb = pa - ma**2, pb - mb**2
                 d = (ma - mb) ** 2 + (va.clamp_min(5e-7).sqrt() - vb.clamp_min(5e-7).sqrt()) ** 2
                 maps.append(d.mean(1, keepdim=True))
                 sa, sb, qa, qb = ma[..., ::2, ::2], mb[..., ::2, ::2], pa[..., ::2, ::2], pb[..., ::2, ::2]

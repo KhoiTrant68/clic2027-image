@@ -12,12 +12,12 @@ model.pt is written only when the stage reached its step count. SIGTERM / SIGINT
 running the same command again resumes. last.pt is also refreshed every train.ckpt_minutes, so a hard kill loses
 at most that much. Under DDP all stop decisions are agreed by all ranks (all_reduce) before anyone leaves the loop.
 """
+
 from __future__ import annotations
 
 import argparse
 import copy
 import json
-import math
 import os
 import random
 import signal
@@ -28,7 +28,6 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-import torch.nn.functional as F
 
 from . import config as C
 from .data import CropDataset, list_images, random_cells
@@ -42,6 +41,7 @@ EXIT_PARTIAL = 75  # EX_TEMPFAIL: stage stopped before its step count (signal / 
 
 class _Stop:
     """Set by the signal handler; the training loop checkpoints and leaves at the next step boundary."""
+
     signum = 0
 
 
@@ -50,6 +50,7 @@ def _install_stop_handlers():
         if not _Stop.signum:
             print(f"[train] signal {signum}: checkpoint at the next step, then exit {EXIT_PARTIAL}", flush=True)
         _Stop.signum = signum
+
     for name in ("SIGTERM", "SIGINT", "SIGUSR1"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), handler)
@@ -102,6 +103,7 @@ def quick_eval(model, imgs, cfg, dev, lp, levels, beta_val=1.0):
     rows = []
     for p in imgs:
         from PIL import Image
+
         a = np.array(Image.open(p).convert("RGB"))
         x = torch.from_numpy(a).permute(2, 0, 1)[None].float().div(255).to(dev)
         xp, (H, W) = pad64(x)
@@ -109,11 +111,23 @@ def quick_eval(model, imgs, cfg, dev, lp, levels, beta_val=1.0):
         for l in levels:
             lv = torch.tensor([l], device=dev)
             with torch.autocast("cuda", dtype=torch.bfloat16) if dev.startswith("cuda") else nullcontext():
-                out = m(xp, lv, torch.full((1,), beta_val, device=dev), torch.zeros(1, 1, ch, cw, dtype=torch.long, device=dev),
-                        noise=False)
+                out = m(
+                    xp,
+                    lv,
+                    torch.full((1,), beta_val, device=dev),
+                    torch.zeros(1, 1, ch, cw, dtype=torch.long, device=dev),
+                    noise=False,
+                )
             xh = out["x_hat"][..., :H, :W].float().clamp(0, 1)
-            rows.append(dict(image=Path(p).stem, level=l, bpp=float(out["bits"]) / (H * W),
-                             psnr=float(psnr_t(xh, x)), lpips=float(lp(xh, x)) if lp else float("nan")))
+            rows.append(
+                dict(
+                    image=Path(p).stem,
+                    level=l,
+                    bpp=float(out["bits"]) / (H * W),
+                    psnr=float(psnr_t(xh, x)),
+                    lpips=float(lp(xh, x)) if lp else float("nan"),
+                )
+            )
     m.train()
     agg = {}
     for l in levels:
@@ -139,7 +153,9 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
         log(f"[{stage}] DDP: {dist.get_world_size()} ranks, backend {backend}, {n_gpu} visible GPU(s)")
     dev = f"cuda:{torch.cuda.current_device()}" if torch.cuda.is_available() else "cpu"
     seed = T["seed"] + (dist.get_rank() if ddp else 0)
-    random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
 
@@ -168,8 +184,10 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
                     src = work / prev / "model.pt"
                     break
                 if (work / prev / "last.pt").exists():  # started but never finished: never skip over it silently
-                    raise SystemExit(f"[{stage}] previous stage {prev} is unfinished (last.pt, no model.pt); "
-                                     f"rerun {prev} to completion or pass --init explicitly")
+                    raise SystemExit(
+                        f"[{stage}] previous stage {prev} is unfinished (last.pt, no model.pt); "
+                        f"rerun {prev} to completion or pass --init explicitly"
+                    )
         if src is not None:
             sd = torch.load(src, map_location="cpu", weights_only=False)
             if sd.get("complete") is False or (work / sd.get("stage", "?") / "partial.json").exists() and init is None:
@@ -178,8 +196,10 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
                 log(f"[{stage}] note: {src} predates completion tracking; make sure that stage reached its steps")
             strict = T.get("init_strict", True)
             missing, unexpected = model.load_state_dict(sd["state_dict"], strict=strict)
-            log(f"[{stage}] init from {src} (stage {sd.get('stage')}, step {sd.get('step')}, strict={strict}, "
-                f"missing {len(missing)}, unexpected {len(unexpected)})")
+            log(
+                f"[{stage}] init from {src} (stage {sd.get('stage')}, step {sd.get('step')}, strict={strict}, "
+                f"missing {len(missing)}, unexpected {len(unexpected)})"
+            )
             if len(missing) > 0.5 * len(model.state_dict()):
                 raise SystemExit(f"[{stage}] --init {src}: {len(missing)} missing tensors, not a GCodec of this shape")
             if disc is not None and (src.parent / "disc.pt").exists():
@@ -189,13 +209,19 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
         if is_main() and not (out / "model.pt").exists():  # stopped between the last checkpoint and the export
             if state is not None and state.get("ema"):
                 model.load_state_dict(state["ema"])
-            save_model(model, out / "model.pt", cfg, dict(stage=stage, step=step, ema=bool(state and state.get("ema")),
-                                                          complete=True))
+            save_model(
+                model,
+                out / "model.pt",
+                cfg,
+                dict(stage=stage, step=step, ema=bool(state and state.get("ema")), complete=True),
+            )
         if ddp:
             dist.barrier()
         return out / "model.pt"
-    log(f"[{stage}] params: model {count_params(model) / 1e6:.1f}M, g_s {count_params(model.g_s) / 1e6:.1f}M"
-        + (f", disc {count_params(disc) / 1e6:.1f}M" if disc else ""))
+    log(
+        f"[{stage}] params: model {count_params(model) / 1e6:.1f}M, g_s {count_params(model.g_s) / 1e6:.1f}M"
+        + (f", disc {count_params(disc) / 1e6:.1f}M" if disc else "")
+    )
 
     opt = torch.optim.Adam(model.parameters(), lr=st["lr"])
     opt_d = torch.optim.Adam(disc.parameters(), lr=st.get("lr_d", st["lr"]), betas=(0.5, 0.999)) if disc else None
@@ -217,19 +243,36 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
     D = cfg["data"]
     # the dataset samples a random image + crop per item, so no shuffling/sampler is needed (each worker and
     # each DDP rank has its own RNG stream); length only bounds one pass of the loader
-    ds = CropDataset(D["train_dirs"], D["screen_dirs"], D["screen_prob"], D["crop"], D["min_side"], D["downscale"],
-                     length=max(1000, min(steps, 200000) * st["batch"]))
-    dl = torch.utils.data.DataLoader(ds, batch_size=st["batch"], shuffle=False, num_workers=D["workers"],
-                                     pin_memory=True, drop_last=True, persistent_workers=D["workers"] > 0,
-                                     worker_init_fn=lambda w: (_ignore_stop_signals(),
-                                                               random.seed(seed * 1000 + w + step),
-                                                               np.random.seed((seed * 1000 + w + step) % 2 ** 31)))
+    ds = CropDataset(
+        D["train_dirs"],
+        D["screen_dirs"],
+        D["screen_prob"],
+        D["crop"],
+        D["min_side"],
+        D["downscale"],
+        length=max(1000, min(steps, 200000) * st["batch"]),
+    )
+    dl = torch.utils.data.DataLoader(
+        ds,
+        batch_size=st["batch"],
+        shuffle=False,
+        num_workers=D["workers"],
+        pin_memory=True,
+        drop_last=True,
+        persistent_workers=D["workers"] > 0,
+        worker_init_fn=lambda w: (
+            _ignore_stop_signals(),
+            random.seed(seed * 1000 + w + step),
+            np.random.seed((seed * 1000 + w + step) % 2**31),
+        ),
+    )
     Lw = cfg["loss"]
     lp = LPIPS().to(dev) if st.get("lpips") and Lw["k_lpips"] > 0 else None
     wd = WassersteinLoss().to(dev) if Lw["k_wd"] > 0 else None
     rw = None
     if st.get("reward") and Lw["k_reward"] > 0:
         from .reward import load_reward
+
         rw = load_reward(cfg["reward_path"], dev)
         for p in rw.parameters():
             p.requires_grad_(False)
@@ -241,11 +284,20 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
     m0 = unwrap(model)
     qb, Rq = m0.qmap_block, m0.qmap_range
     logf = open(out / "log.jsonl", "a") if is_main() else None
+
     def save_last():
         tmp = last.with_suffix(".tmp")
-        torch.save(dict(model=unwrap(model).state_dict(), disc=unwrap(disc).state_dict() if disc else None,
-                        ema=ema.state_dict() if ema is not None else None,
-                        opt=opt.state_dict(), opt_d=opt_d.state_dict() if opt_d else None, step=step), tmp)
+        torch.save(
+            dict(
+                model=unwrap(model).state_dict(),
+                disc=unwrap(disc).state_dict() if disc else None,
+                ema=ema.state_dict() if ema is not None else None,
+                opt=opt.state_dict(),
+                opt_d=opt_d.state_dict() if opt_d else None,
+                step=step,
+            ),
+            tmp,
+        )
         tmp.replace(last)  # atomic: a crash while saving never leaves a broken last.pt
 
     t0, tl = time.time(), time.time()
@@ -264,8 +316,12 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
         B, _, Hc, Wc = x.shape
         level = torch.tensor([random.choice(levels) for _ in range(B)], device=dev)
         beta = (torch.rand(B, device=dev) * Lw["beta_max"]) if disc is not None else torch.zeros(B, device=dev)
-        if disc is not None and Lw.get("beta_one_prob", 0) > 0:  # submissions decode at beta = beta_max: train there more often
-            beta = torch.where(torch.rand(B, device=dev) < Lw["beta_one_prob"], torch.full_like(beta, Lw["beta_max"]), beta)
+        if (
+            disc is not None and Lw.get("beta_one_prob", 0) > 0
+        ):  # submissions decode at beta = beta_max: train there more often
+            beta = torch.where(
+                torch.rand(B, device=dev) < Lw["beta_one_prob"], torch.full_like(beta, Lw["beta_max"]), beta
+            )
         cells = random_cells(B, -(-Hc // qb), -(-Wc // qb), Rq).to(dev)
         lr_scale = 0.1 if step > 0.9 * steps else 1.0
         for g in opt.param_groups:
@@ -355,20 +411,34 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
 
         step += 1
         if is_main() and (step % T["log_every"] == 0 or step == 1):
-            rec = dict(step=step, loss=float(loss), bpp=float(bpp.mean()), psnr=float(psnr_t(xh, x).mean()),
-                       it_s=T["log_every"] / max(time.time() - tl, 1e-9), **parts)
+            rec = dict(
+                step=step,
+                loss=float(loss),
+                bpp=float(bpp.mean()),
+                psnr=float(psnr_t(xh, x).mean()),
+                it_s=T["log_every"] / max(time.time() - tl, 1e-9),
+                **parts,
+            )
             tl = time.time()
-            logf.write(json.dumps(rec) + "\n"); logf.flush()
-            log(f"[{stage}] " + " ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in rec.items()))
+            logf.write(json.dumps(rec) + "\n")
+            logf.flush()
+            log(
+                f"[{stage}] " + " ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in rec.items())
+            )
         done = step >= steps
-        if is_main() and (step % T["ckpt_every"] == 0 or done
-                          or (time.time() - tck) / 60 > T.get("ckpt_minutes", 15)):
+        if is_main() and (step % T["ckpt_every"] == 0 or done or (time.time() - tck) / 60 > T.get("ckpt_minutes", 15)):
             save_last()
             tck = time.time()
         if is_main() and valid and (step % T["eval_every"] == 0 or done):
-            agg = quick_eval(ema if ema is not None else model, valid, cfg, dev, lp or LPIPS().to(dev),
-                             sorted(set(levels)),
-                             beta_val=Lw["beta_max"] if disc is not None else 0.0)
+            agg = quick_eval(
+                ema if ema is not None else model,
+                valid,
+                cfg,
+                dev,
+                lp or LPIPS().to(dev),
+                sorted(set(levels)),
+                beta_val=Lw["beta_max"] if disc is not None else 0.0,
+            )
             with open(out / "eval.jsonl", "a") as f:
                 f.write(json.dumps(dict(step=step, levels=agg)) + "\n")
             log(f"[{stage}] eval step {step}: " + json.dumps(agg))
@@ -377,18 +447,25 @@ def run_stage(cfg, work: Path, stage: str, steps=None, init=None, max_minutes=No
     if stop_reason is not None:  # stopped early: checkpoint, record, and do NOT export model.pt for the next stage
         if is_main():
             save_last()
-            (out / "partial.json").write_text(json.dumps(dict(stage=stage, step=step, steps=steps,
-                                                              reason=stop_reason, signal=_Stop.signum)))
-            log(f"[{stage}] stopped at step {step}/{steps} ({stop_reason}); last.pt saved. "
-                f"Rerun the same command to resume. Exit {EXIT_PARTIAL}.")
+            (out / "partial.json").write_text(
+                json.dumps(dict(stage=stage, step=step, steps=steps, reason=stop_reason, signal=_Stop.signum))
+            )
+            log(
+                f"[{stage}] stopped at step {step}/{steps} ({stop_reason}); last.pt saved. "
+                f"Rerun the same command to resume. Exit {EXIT_PARTIAL}."
+            )
         if ddp:
             dist.barrier()
             dist.destroy_process_group()
         raise SystemExit(EXIT_PARTIAL)
     if is_main():
         (out / "partial.json").unlink(missing_ok=True)
-        save_model(ema if ema is not None else model, out / "model.pt", cfg,
-                   dict(stage=stage, step=step, ema=ema is not None, complete=True))
+        save_model(
+            ema if ema is not None else model,
+            out / "model.pt",
+            cfg,
+            dict(stage=stage, step=step, ema=ema is not None, complete=True),
+        )
         save_model(model, out / "model_raw.pt", cfg, dict(stage=stage, step=step, complete=True))
         if disc is not None:
             torch.save(unwrap(disc).state_dict(), out / "disc.pt")

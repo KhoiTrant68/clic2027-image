@@ -7,6 +7,7 @@
 
 `expand_in_channels` adds zero-initialised input channels (e.g. to concatenate the decoded ŷ).
 """
+
 from __future__ import annotations
 
 import math
@@ -116,14 +117,17 @@ class Block(nn.Module):
         self.norm1 = nn.LayerNorm(d, elementwise_affine=False, eps=eps)
         self.attn1 = Attention(d, c["num_attention_heads"], c["attention_head_dim"], c["attention_bias"], linear=True)
         self.norm2 = nn.LayerNorm(d, elementwise_affine=c["norm_elementwise_affine"], eps=eps)
-        self.attn2 = Attention(d, c["num_cross_attention_heads"], c["cross_attention_head_dim"], True,
-                               cross_dim=c["cross_attention_dim"])
+        self.attn2 = Attention(
+            d, c["num_cross_attention_heads"], c["cross_attention_head_dim"], True, cross_dim=c["cross_attention_dim"]
+        )
         self.ff = GLUMBConv(d, d, c["mlp_ratio"], norm_type=None, residual_connection=False)
-        self.scale_shift_table = nn.Parameter(torch.randn(6, d) / d ** 0.5)
+        self.scale_shift_table = nn.Parameter(torch.randn(6, d) / d**0.5)
 
     def forward(self, x, context, context_mask, t6, H, W):
         B = x.shape[0]
-        sh_msa, sc_msa, g_msa, sh_mlp, sc_mlp, g_mlp = (self.scale_shift_table[None] + t6.reshape(B, 6, -1)).chunk(6, dim=1)
+        sh_msa, sc_msa, g_msa, sh_mlp, sc_mlp, g_mlp = (self.scale_shift_table[None] + t6.reshape(B, 6, -1)).chunk(
+            6, dim=1
+        )
         n = (self.norm1(x) * (1 + sc_msa) + sh_msa).to(x.dtype)
         x = x + g_msa * self.attn1(n)
         x = self.attn2(x, context, context_mask) + x
@@ -147,7 +151,7 @@ class SanaDiT(nn.Module):
         self.caption_projection = MLP2(c["caption_channels"], d, nn.GELU(approximate="tanh"))
         self.caption_norm = RMSNorm(d, eps=1e-5, elementwise_affine=True)
         self.transformer_blocks = nn.ModuleList(Block(c) for _ in range(c["num_layers"]))
-        self.scale_shift_table = nn.Parameter(torch.randn(2, d) / d ** 0.5)
+        self.scale_shift_table = nn.Parameter(torch.randn(2, d) / d**0.5)
         self.norm_out = nn.LayerNorm(d, elementwise_affine=False, eps=1e-6)  # SanaModulatedNorm.norm
         self.proj_out = nn.Linear(d, self.patch * self.patch * self.out_channels)
         self.gradient_checkpointing = False
@@ -200,11 +204,17 @@ def rename_legacy_keys(sd: dict) -> dict:
 def expand_in_channels(dit: SanaDiT, extra: int) -> SanaDiT:
     """Add `extra` zero-initialised input channels to the patch embedding (the pretrained path is unchanged)."""
     old = dit.patch_embed.proj
-    new = nn.Conv2d(old.in_channels + extra, old.out_channels, old.kernel_size, old.stride,
-                    device=old.weight.device, dtype=old.weight.dtype)
+    new = nn.Conv2d(
+        old.in_channels + extra,
+        old.out_channels,
+        old.kernel_size,
+        old.stride,
+        device=old.weight.device,
+        dtype=old.weight.dtype,
+    )
     with torch.no_grad():
         new.weight.zero_()
-        new.weight[:, :old.in_channels] = old.weight
+        new.weight[:, : old.in_channels] = old.weight
         new.bias.copy_(old.bias)
     dit.patch_embed.proj = new
     dit.config["in_channels"] = old.in_channels + extra

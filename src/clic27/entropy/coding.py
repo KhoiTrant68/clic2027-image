@@ -5,6 +5,7 @@
 
 Numpy only. Blob layout: varint(len(rans)) | rans | varint(n_escapes) | zigzag varints.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -32,7 +33,7 @@ def encode_values(q: np.ndarray, t: np.ndarray, cdf: np.ndarray, half: np.ndarra
 def decode_values(blob: bytes, t: np.ndarray, cdf: np.ndarray, half: np.ndarray, inv: np.ndarray):
     t = np.asarray(t, np.int64).ravel()
     n_body, pos = rans.get_varint(blob, 0)
-    sym = rans.decode(blob[pos:pos + n_body], t, cdf, inv)
+    sym = rans.decode(blob[pos : pos + n_body], t, cdf, inv)
     pos += n_body
     k = half[t]
     q = sym - k

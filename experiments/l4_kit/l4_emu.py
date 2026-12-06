@@ -7,6 +7,7 @@ Both chips are Ada (sm_89) and do the same work per SM and clock. L4: 58 SMs at 
 300 GB/s, 48 MB L2. L40: 142 SMs at <= 2490 MHz, 864 GB/s, 96 MB L2. So an L4 is ~0.34 of an L40 in compute at
 full clock (less once it hits 72 W) and ~0.35 in bandwidth.
 """
+
 import argparse
 import json
 import os
@@ -49,9 +50,20 @@ def cmd_calib(a):
     w = torch.randn(256, 256, 3, 3, device="cuda", dtype=torch.bfloat16)
     z = torch.randn(1, 256, 1024, 1024, device="cuda", dtype=torch.bfloat16)
     conv = 2 * 256 * 256 * 9 * 1024 * 1024 / timed(lambda: F.conv2d(z, w, padding=1), 20) / 1e12
-    print("CALIB " + json.dumps(dict(tag=a.tag, copy_gbs=round(copy), gemm_tflops=round(gemm, 1),
-                                     conv_tflops=round(conv, 1), gpu=torch.cuda.get_device_name(0),
-                                     sm_pct=os.environ.get("CUDA_MPS_ACTIVE_THREAD_PERCENTAGE", "100"))), flush=True)
+    print(
+        "CALIB "
+        + json.dumps(
+            dict(
+                tag=a.tag,
+                copy_gbs=round(copy),
+                gemm_tflops=round(gemm, 1),
+                conv_tflops=round(conv, 1),
+                gpu=torch.cuda.get_device_name(0),
+                sm_pct=os.environ.get("CUDA_MPS_ACTIVE_THREAD_PERCENTAGE", "100"),
+            )
+        ),
+        flush=True,
+    )
 
 
 def main():

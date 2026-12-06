@@ -19,6 +19,7 @@ Stages (in order): check, [data], [cache], [s1], [s1_eval], [parity], qhat, bake
 State lives in <work>/state.json; finished stages are skipped on re-runs. On Kaggle, attach the previous
 run's output as Input and the work directory is restored automatically.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,9 +39,23 @@ ROOT = Path(__file__).resolve().parents[1]
 KAGGLE = Path("/kaggle/working").exists()
 DEFAULT_STAGES = ["check", "qhat", "bakeoff", "pack"]
 ALL_STAGES = ["check", "data", "cache", "s1", "s1_eval", "parity", "qhat", "bakeoff", "pack"]
-NEEDS = {"qhat": ["check"], "bakeoff": ["check"], "cache": ["data"], "s1": ["cache"], "s1_eval": ["s1"]}  # deps run if not done
-PIP = {"safetensors": "safetensors", "huggingface_hub": "huggingface_hub", "scipy": "scipy", "lpips": "lpips",
-       "piq": "piq", "torchmetrics": "torchmetrics", "torch_fidelity": "torch-fidelity", "PIL": "pillow"}
+NEEDS = {
+    "qhat": ["check"],
+    "bakeoff": ["check"],
+    "cache": ["data"],
+    "s1": ["cache"],
+    "s1_eval": ["s1"],
+}  # deps run if not done
+PIP = {
+    "safetensors": "safetensors",
+    "huggingface_hub": "huggingface_hub",
+    "scipy": "scipy",
+    "lpips": "lpips",
+    "piq": "piq",
+    "torchmetrics": "torchmetrics",
+    "torch_fidelity": "torch-fidelity",
+    "PIL": "pillow",
+}
 MIN_TRAIN_LATENTS = 208  # S1 training refuses fewer images
 
 
@@ -134,8 +149,12 @@ class Pipeline:
             if self.a.dry_run:
                 continue
             old = json.loads((prev / "state.json").read_text())
-            shutil.copytree(prev, self.work, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("data", "results.zip", "state.json", "pipeline.log"))
+            shutil.copytree(
+                prev,
+                self.work,
+                dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns("data", "results.zip", "state.json", "pipeline.log"),
+            )
             for k, v in old.items():
                 if v.get("done") or k not in self.state:
                     self.state[k] = v
@@ -152,16 +171,21 @@ class Pipeline:
                 missing.append(pkg)
         net = all(_reachable(h) for h in ("pypi.org", "huggingface.co"))
         if not net:
-            raise SystemExit("No Internet (pypi.org / huggingface.co unreachable). On Kaggle: Settings -> Internet -> On "
-                             "(needs a phone-verified account).")
+            raise SystemExit(
+                "No Internet (pypi.org / huggingface.co unreachable). On Kaggle: Settings -> Internet -> On "
+                "(needs a phone-verified account)."
+            )
         if missing:
             self.run(sys.executable, "-m", "pip", "install", "-q", *missing)
         import torch
+
         gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
         self.say("torch", torch.__version__, "| GPU:", gpu, "| work:", self.work)
         if not gpu and not self.a.allow_cpu:
-            raise SystemExit("No GPU. On Kaggle: Settings -> Accelerator -> GPU (and check the weekly quota). "
-                             "--allow-cpu runs anyway (hours per stage).")
+            raise SystemExit(
+                "No GPU. On Kaggle: Settings -> Accelerator -> GPU (and check the weekly quota). "
+                "--allow-cpu runs anyway (hours per stage)."
+            )
         return dict(gpu=gpu, torch=torch.__version__)
 
     def _gather_latents(self):
@@ -185,8 +209,16 @@ class Pipeline:
         self._gather_latents()
         dirs = [d for d in [self.work / "data" / "DIV2K_train_HR", *map(Path, self.a.extra_images)] if d.exists()]
         if dirs:
-            self.py("experiments/s1/cache_latents.py", "--images", *dirs, "--out", lat, "--dtype", "fp16",
-                    *(["--allow-cpu"] if self.a.allow_cpu else []))
+            self.py(
+                "experiments/s1/cache_latents.py",
+                "--images",
+                *dirs,
+                "--out",
+                lat,
+                "--dtype",
+                "fp16",
+                *(["--allow-cpu"] if self.a.allow_cpu else []),
+            )
         n = len(list(lat.glob("*.npy")))
         self.say("latents:", n)
         if n < MIN_TRAIN_LATENTS and not self.a.dry_run:
@@ -201,8 +233,17 @@ class Pipeline:
         if not self.a.dry_run and not json.loads((out / "selftest.json").read_text())["ok"]:
             raise SystemExit("S1 selftest FAILED: the bitstream is not bit-exact; see pipeline.log")
         hours = max(0.25, self.hours_left() - self.a.reserve_hours)
-        self.py("experiments/s1/train_s1.py", "train", "--latents", self.work / "latents", "--out", out,
-                "--hours", f"{hours:.2f}", *self.a.s1_args)
+        self.py(
+            "experiments/s1/train_s1.py",
+            "train",
+            "--latents",
+            self.work / "latents",
+            "--out",
+            out,
+            "--hours",
+            f"{hours:.2f}",
+            *self.a.s1_args,
+        )
         log = json.loads((out / "log.json").read_text()) if (out / "log.json").exists() else {}
         steps = log.get("log", [{}])[-1].get("step") if log.get("log") else None
         if steps is None or steps < self.a.s1_min_steps:
@@ -211,8 +252,17 @@ class Pipeline:
         return dict(steps=steps)
 
     def s1_eval(self):
-        self.py("experiments/s1/eval_s1.py", "--ckpt", self.work / "s1" / "last.pt", "--dataset", "kodak",
-                "--data", self.work / "eval_img", "--out", self.work / "s1_eval")
+        self.py(
+            "experiments/s1/eval_s1.py",
+            "--ckpt",
+            self.work / "s1" / "last.pt",
+            "--dataset",
+            "kodak",
+            "--data",
+            self.work / "eval_img",
+            "--out",
+            self.work / "s1_eval",
+        )
         shutil.rmtree(self.work / "eval_img", ignore_errors=True)
         return {}
 
@@ -222,8 +272,14 @@ class Pipeline:
         return {}
 
     def qhat(self):
-        self.py("experiments/qhat/qhat.py", "all", "--out", self.work / "qhat", *shlex.split(self.a.qhat_args),
-                *(["--allow-cpu"] if self.a.allow_cpu else []))
+        self.py(
+            "experiments/qhat/qhat.py",
+            "all",
+            "--out",
+            self.work / "qhat",
+            *shlex.split(self.a.qhat_args),
+            *(["--allow-cpu"] if self.a.allow_cpu else []),
+        )
         fit = json.loads((self.work / "qhat" / "fit.json").read_text()) if not self.a.dry_run else {}
         return dict(cross_2024=fit.get("cross", {}).get("acc"))
 
@@ -256,15 +312,20 @@ class Pipeline:
     def build_vtm(self):
         vtm = self.work / "vtm"
         if not list(vtm.glob("bin/**/EncoderApp*")):
-            self.run("bash", "-c", "set -e; cd '%s'; [ -d vtm ] || git clone -q --depth 1 --branch VTM-23.8 "
-                     "https://vcgit.hhi.fraunhofer.de/jvet/VVCSoftware_VTM.git vtm; cd vtm; mkdir -p build; cd build; "
-                     "cmake .. -DCMAKE_BUILD_TYPE=Release > /dev/null; make -j$(nproc) EncoderApp 2>&1 | tail -2" % self.work)
+            self.run(
+                "bash",
+                "-c",
+                "set -e; cd '%s'; [ -d vtm ] || git clone -q --depth 1 --branch VTM-23.8 "
+                "https://vcgit.hhi.fraunhofer.de/jvet/VVCSoftware_VTM.git vtm; cd vtm; mkdir -p build; cd build; "
+                "cmake .. -DCMAKE_BUILD_TYPE=Release > /dev/null; make -j$(nproc) EncoderApp 2>&1 | tail -2"
+                % self.work,
+            )
         return vtm
 
     def bakeoff(self):
         args = shlex.split(self.a.bakeoff_args)
         cands = []
-        for v in (args[args.index("--cands") + 1:] if "--cands" in args else []):
+        for v in args[args.index("--cands") + 1 :] if "--cands" in args else []:
             if v.startswith("--"):
                 break
             cands.append(v)
@@ -273,11 +334,21 @@ class Pipeline:
         ckpt = self.a.s1_ckpt or self._s1_ckpt_for_clic()
         # v0 first: v1 (wd3 + MS-SSIM) rates VTM level with CoD-Lite at 0.075 bpp, against the 2025 Elo (VTM 1405 vs
         # 1929 for the winner); see results/2026-10-09_bakeoff_comparison.md. --qhat-model picks another one.
-        qhat = Path(self.a.qhat_model) if self.a.qhat_model else self._find(
-            "qhat/qhat_v0.json", "qhat_v0.json", "qhat/qhat_v1.json", "qhat_v1.json")
+        qhat = (
+            Path(self.a.qhat_model)
+            if self.a.qhat_model
+            else self._find("qhat/qhat_v0.json", "qhat_v0.json", "qhat/qhat_v1.json", "qhat_v1.json")
+        )
         self.say("bakeoff: S1 checkpoint", ckpt, "| Q-hat", qhat)
-        self.py("experiments/bakeoff/bakeoff.py", self.a.bakeoff_step, "--out", self.work / "bakeoff",
-                *(["--s1-ckpt", ckpt] if ckpt else []), *(["--qhat", qhat] if qhat else []), *args)
+        self.py(
+            "experiments/bakeoff/bakeoff.py",
+            self.a.bakeoff_step,
+            "--out",
+            self.work / "bakeoff",
+            *(["--s1-ckpt", ckpt] if ckpt else []),
+            *(["--qhat", qhat] if qhat else []),
+            *args,
+        )
         info = dict(s1_ckpt=str(ckpt), qhat=str(qhat), step=self.a.bakeoff_step, cands=cands or "all")
         if self.a.bakeoff_step != "all" or cands:  # a partial run (one step / some candidates) is not "done"
             info["_incomplete"] = True
@@ -285,9 +356,14 @@ class Pipeline:
 
     def pack(self):
         z = self.work / "results.zip"
-        keep = [p for p in self.work.rglob("*") if p.is_file() and (
-            p.suffix in (".md", ".json", ".csv", ".log", ".jpg") or (p.name == "last.pt" and self.a.pack_ckpt))
-            and not {"latents", "data", "vtm", "recon", "valid"} & set(p.parts) and p.name != "results.zip"]
+        keep = [
+            p
+            for p in self.work.rglob("*")
+            if p.is_file()
+            and (p.suffix in (".md", ".json", ".csv", ".log", ".jpg") or (p.name == "last.pt" and self.a.pack_ckpt))
+            and not {"latents", "data", "vtm", "recon", "valid"} & set(p.parts)
+            and p.name != "results.zip"
+        ]
         if not self.a.dry_run:
             with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
                 for p in keep:
@@ -322,11 +398,14 @@ class Pipeline:
             try:
                 info = getattr(self, s)() or {}
             except StageTimeout:
-                self.state[s] = dict(done=False, timed_out=True, seconds=round(time.time() - self._stage_t0),
-                                     commit=self.commit)
+                self.state[s] = dict(
+                    done=False, timed_out=True, seconds=round(time.time() - self._stage_t0), commit=self.commit
+                )
                 self.state_path.write_text(json.dumps(self.state, indent=1))
-                self.say(f"== {s}: stopped by the time budget; partial results kept. Re-run with this output "
-                         "attached as Input to continue.")
+                self.say(
+                    f"== {s}: stopped by the time budget; partial results kept. Re-run with this output "
+                    "attached as Input to continue."
+                )
                 break
             except (Exception, SystemExit) as e:  # noqa: BLE001  record, pack what exists, re-raise
                 self.state[s] = dict(done=False, error=str(e)[-2000:], commit=self.commit)
@@ -336,7 +415,9 @@ class Pipeline:
                 self.pack()
                 raise
             if info.pop("_incomplete", False):
-                self.state[s] = dict(done=False, seconds=round(time.time() - self._stage_t0), commit=self.commit, **info)
+                self.state[s] = dict(
+                    done=False, seconds=round(time.time() - self._stage_t0), commit=self.commit, **info
+                )
                 self.state_path.write_text(json.dumps(self.state, indent=1))
                 self.say(f"== {s}: incomplete", info)
                 continue
@@ -357,8 +438,12 @@ def _reachable(host):
 
 def _git_rev():
     try:
-        return subprocess.run(["git", "-C", str(ROOT), "describe", "--always", "--dirty"],
-                              capture_output=True, text=True).stdout.strip() or "unknown"
+        return (
+            subprocess.run(
+                ["git", "-C", str(ROOT), "describe", "--always", "--dirty"], capture_output=True, text=True
+            ).stdout.strip()
+            or "unknown"
+        )
     except OSError:
         return "unknown"
 
@@ -367,17 +452,29 @@ def parse(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stages", nargs="*", help=f"subset of {ALL_STAGES} (default: {DEFAULT_STAGES})")
     ap.add_argument("--work", default="/kaggle/working/work" if KAGGLE else "work")
-    ap.add_argument("--hours", type=float, default=11.0 if KAGGLE else 24.0,
-                    help="total wall-clock budget; running stages are stopped when it runs out (Kaggle kills at 12 h)")
+    ap.add_argument(
+        "--hours",
+        type=float,
+        default=11.0 if KAGGLE else 24.0,
+        help="total wall-clock budget; running stages are stopped when it runs out (Kaggle kills at 12 h)",
+    )
     ap.add_argument("--reserve-hours", type=float, default=0.75, help="kept for s1_eval + pack after training")
     ap.add_argument("--inputs", nargs="*", default=[], help="dirs searched for a previous work dir / latents")
     ap.add_argument("--extra-images", nargs="*", default=[], help="more training image dirs (Flickr2K, LSDIR)")
     ap.add_argument("--s1-args", nargs=argparse.REMAINDER, default=[], help="passed to train_s1.py train (put last)")
     ap.add_argument("--qhat-args", default="", help='one string passed to qhat.py, e.g. --qhat-args="--n 2024t=8000"')
-    ap.add_argument("--bakeoff-step", default="all", choices=["prepare", "points", "metrics", "allocate", "summary", "all"],
-                    help="e.g. 'points' with --bakeoff-args='--cands vtm420' in a CPU-only session (no GPU quota)")
-    ap.add_argument("--qhat-model", default=None, help="Q-hat json for the bake-off allocation (default: v0 found in work/inputs)")
-    ap.add_argument("--bakeoff-args", default="", help='one string passed to bakeoff.py, e.g. --bakeoff-args="--cands msillm mbt"')
+    ap.add_argument(
+        "--bakeoff-step",
+        default="all",
+        choices=["prepare", "points", "metrics", "allocate", "summary", "all"],
+        help="e.g. 'points' with --bakeoff-args='--cands vtm420' in a CPU-only session (no GPU quota)",
+    )
+    ap.add_argument(
+        "--qhat-model", default=None, help="Q-hat json for the bake-off allocation (default: v0 found in work/inputs)"
+    )
+    ap.add_argument(
+        "--bakeoff-args", default="", help='one string passed to bakeoff.py, e.g. --bakeoff-args="--cands msillm mbt"'
+    )
     ap.add_argument("--s1-ckpt", default=None, help="S1 checkpoint for bakeoff (default: s1_out/last.pt in the inputs)")
     ap.add_argument("--s1-min-steps", type=int, default=150_000, help="S1 counts as done only after this many steps")
     ap.add_argument("--redo", nargs="*", default=[], help="stages to run again even if done")

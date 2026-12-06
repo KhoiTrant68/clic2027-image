@@ -9,6 +9,7 @@ with the same arguments:
     python clic27_run.py                       # default stages (check, qhat, bakeoff, pack)
     python clic27_run.py bakeoff --hours 3
 """
+
 from __future__ import annotations
 
 import base64
@@ -21,9 +22,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 # Build output lives OUTSIDE the repo (default: <repo>/../clic27-artifacts/run); override with --out.
 DEFAULT_OUT = REPO.parent / "clic27-artifacts" / "run"
-INCLUDE = ["src/clic27/**/*.py", "experiments/pipeline.py", "experiments/s1/*.py",
-           "experiments/parity/parity.py", "experiments/qhat/*.py",
-           "experiments/bakeoff/*.py", "experiments/clic_b/*.py"]
+INCLUDE = [
+    "src/clic27/**/*.py",
+    "experiments/pipeline.py",
+    "experiments/s1/*.py",
+    "experiments/parity/parity.py",
+    "experiments/qhat/*.py",
+    "experiments/bakeoff/*.py",
+    "experiments/clic_b/*.py",
+]
 
 LAUNCHER = '''#!/usr/bin/env python3
 """clic27 pipeline (CLIC 2027), bundled from commit {commit}. One file: copy it anywhere and run
@@ -57,11 +64,13 @@ if __name__ == "__main__":
 
 def main():
     import argparse
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory (outside the repo)")
     DIST = ap.parse_args().out
-    commit = subprocess.run(["git", "-C", str(REPO), "describe", "--always", "--dirty"],
-                            capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run(
+        ["git", "-C", str(REPO), "describe", "--always", "--dirty"], capture_output=True, text=True
+    ).stdout.strip()
     files = sorted({p for pat in INCLUDE for p in REPO.glob(pat) if "__pycache__" not in p.parts})
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -72,19 +81,39 @@ def main():
     src = LAUNCHER.format(commit=commit, payload=payload)
     with open(DIST / "clic27_run.py", "w", encoding="utf-8", newline="\n") as f:
         f.write(src)
-    nb = {"cells": [{"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [],
-                     "source": "%%writefile clic27_run.py\n" + src},
-                    {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [],
-                     "source": "# GPU + Internet on. Change the stages/arguments here if needed.\n!python clic27_run.py"}],
-          "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-                       "language_info": {"name": "python"}},
-          "nbformat": 4, "nbformat_minor": 5}
+    nb = {
+        "cells": [
+            {
+                "cell_type": "code",
+                "metadata": {},
+                "execution_count": None,
+                "outputs": [],
+                "source": "%%writefile clic27_run.py\n" + src,
+            },
+            {
+                "cell_type": "code",
+                "metadata": {},
+                "execution_count": None,
+                "outputs": [],
+                "source": "# GPU + Internet on. Change the stages/arguments here if needed.\n!python clic27_run.py",
+            },
+        ],
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python"},
+        },
+        "nbformat": 4,
+        "nbformat_minor": 5,
+    }
     with open(DIST / "clic27_run.ipynb", "w", encoding="utf-8", newline="\n") as f:
         json.dump(nb, f, ensure_ascii=False, indent=1)
     import clic_notebook
+
     extra = clic_notebook.write(DIST, src, commit)
-    print(f"{len(files)} files, commit {commit}: {DIST / 'clic27_run.py'} ({len(src) / 1e3:.0f} kB), clic27_run.ipynb, "
-          + ", ".join(extra))
+    print(
+        f"{len(files)} files, commit {commit}: {DIST / 'clic27_run.py'} ({len(src) / 1e3:.0f} kB), clic27_run.ipynb, "
+        + ", ".join(extra)
+    )
 
 
 if __name__ == "__main__":

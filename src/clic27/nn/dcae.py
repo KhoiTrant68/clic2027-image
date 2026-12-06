@@ -6,6 +6,7 @@
     z = ae.encode(x)          # x in [-1, 1], NCHW; z unscaled (multiply by ae.scaling_factor for the DiT)
     x_hat = ae.decode(z)
 """
+
 from __future__ import annotations
 
 import torch
@@ -253,7 +254,7 @@ class DCAE(nn.Module):
         for i in range(0, x.shape[2], S):
             row = []
             for j in range(0, x.shape[3], S):
-                tile = x[:, :, i:i + T, j:j + T]
+                tile = x[:, :, i : i + T, j : j + T]
                 if tile.shape[2] % f or tile.shape[3] % f:
                     tile = F.pad(tile, (0, (f - tile.shape[3]) % f, 0, (f - tile.shape[2]) % f))
                 row.append(self.encoder(tile))
@@ -263,8 +264,10 @@ class DCAE(nn.Module):
     def _tiled_decode(self, z):
         f, T, S = self.f, self.TILE, self.STRIDE
         tl, sl = T // f, S // f
-        rows = [[self.decoder(z[:, :, i:i + tl, j:j + tl]) for j in range(0, z.shape[3], sl)]
-                for i in range(0, z.shape[2], sl)]
+        rows = [
+            [self.decoder(z[:, :, i : i + tl, j : j + tl]) for j in range(0, z.shape[3], sl)]
+            for i in range(0, z.shape[2], sl)
+        ]
         return self._stitch(rows, T - S, S)
 
     def _stitch(self, rows, blend, stride):

@@ -10,6 +10,7 @@ Settings are fixed on both sides: codec fp32 with cuDNN deterministic, no TF32; 
 NCHW RMSNorm, full frame, latent cut to the image and padded to a multiple of 16 latents (the bake-off defaults).
 Needs DITIC_DIR (DiT-IC checkout) and experiments/ditic_distill/common.py.
 """
+
 import argparse
 import json
 import math
@@ -29,8 +30,14 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "ditic_distill"))
-from common import (build_student, load_ditic, load_student_weights, patch_resblocks, res_forward_fast,  # noqa: E402
-                    rms_scale)
+from common import (
+    build_student,
+    load_ditic,
+    load_student_weights,
+    patch_resblocks,
+    res_forward_fast,  # noqa: E402
+    rms_scale,
+)
 
 BF16 = torch.bfloat16
 
@@ -43,24 +50,35 @@ def fix_settings():
 
 
 def env_info():
-    return dict(host=socket.gethostname(), gpu=torch.cuda.get_device_name(0), torch=torch.__version__,
-                cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(), python=platform.python_version(),
-                driver=_driver())
+    return dict(
+        host=socket.gethostname(),
+        gpu=torch.cuda.get_device_name(0),
+        torch=torch.__version__,
+        cuda=torch.version.cuda,
+        cudnn=torch.backends.cudnn.version(),
+        python=platform.python_version(),
+        driver=_driver(),
+    )
 
 
 def _driver():
     try:
         import subprocess
-        return subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
-                              capture_output=True, text=True).stdout.split()[0]  # one line per GPU
+
+        return subprocess.run(
+            ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"], capture_output=True, text=True
+        ).stdout.split()[0]  # one line per GPU
     except Exception:  # noqa: BLE001
         return "?"
 
 
 def dec_forward(self, z):
-    h = self.conv_in(z) + z.repeat_interleave(self.in_shortcut_repeats, dim=1,
-                                              output_size=z.shape[1] * self.in_shortcut_repeats) \
-        if self.in_shortcut else self.conv_in(z)
+    h = (
+        self.conv_in(z)
+        + z.repeat_interleave(self.in_shortcut_repeats, dim=1, output_size=z.shape[1] * self.in_shortcut_repeats)
+        if self.in_shortcut
+        else self.conv_in(z)
+    )
     for up in reversed(self.up_blocks):
         h = up(h)
     n = self.norm_out
@@ -109,8 +127,10 @@ def decompress(net, strings, shape, H, W, bucket=16):
     enc = net.prompter(prompt.to(BF16))
     ts = net.sched.base_scheduler.timesteps.expand(1) * net.DiT.config.timestep_scale
     pred = net.DiT(mean.to(BF16), encoder_hidden_states=enc, timestep=ts.to(mean.device), return_dict=False)[0]
-    z = (net.sched.step(pred.float(), scale, net.timesteps, mean, return_dict=True) + res) / net.vae.config.scaling_factor
-    z = z[:, :, :min(z.shape[2], math.ceil(H / 32) + 2), :min(z.shape[3], math.ceil(W / 32) + 2)]
+    z = (
+        net.sched.step(pred.float(), scale, net.timesteps, mean, return_dict=True) + res
+    ) / net.vae.config.scaling_factor
+    z = z[:, :, : min(z.shape[2], math.ceil(H / 32) + 2), : min(z.shape[3], math.ceil(W / 32) + 2)]
     z = F.pad(z, (0, (-z.shape[3]) % bucket, 0, (-z.shape[2]) % bucket), mode="replicate")
     net.vae.disable_tiling()
     y = net.vae.decode(z.to(BF16), return_dict=False)[0]
@@ -119,7 +139,7 @@ def decompress(net, strings, shape, H, W, bucket=16):
 
 def psnr(x, y):
     m = np.mean((x.astype(np.float64) - y.astype(np.float64)) ** 2)
-    return 99.0 if m == 0 else 10 * math.log10(255 ** 2 / m)
+    return 99.0 if m == 0 else 10 * math.log10(255**2 / m)
 
 
 def images(valid):
@@ -135,14 +155,25 @@ def cmd_encode(a):
         H, W = x.shape[:2]
         t = torch.from_numpy(x.copy()).permute(2, 0, 1)[None].float().div(127.5).sub(1).cuda()
         t = F.pad(t, (0, (-W) % 256, 0, (-H) % 256), mode="reflect")
-        net.vae.enable_tiling(tile_sample_min_height=1024, tile_sample_min_width=1024,  # the fp32 encoder: tiles
-                              tile_sample_stride_height=896, tile_sample_stride_width=896)
+        net.vae.enable_tiling(
+            tile_sample_min_height=1024,
+            tile_sample_min_width=1024,  # the fp32 encoder: tiles
+            tile_sample_stride_height=896,
+            tile_sample_stride_width=896,
+        )
         with torch.no_grad():
             o = net.compress(t)
         rec.clear()
         y = decompress(net, o["strings"], o["shape"], H, W)  # what this machine's decoder sees
-        out["images"][p.stem[:8]] = dict(strings=o["strings"], shape=tuple(o["shape"]), H=H, W=W,
-                                         idx=[g[0] for g in rec], sym=[g[1] for g in rec], psnr=psnr(x, y))
+        out["images"][p.stem[:8]] = dict(
+            strings=o["strings"],
+            shape=tuple(o["shape"]),
+            H=H,
+            W=W,
+            idx=[g[0] for g in rec],
+            sym=[g[1] for g in rec],
+            psnr=psnr(x, y),
+        )
         print(f"{p.stem[:8]} {sum(len(s[0]) for s in o['strings'])} B, local decode PSNR {psnr(x, y):.2f}", flush=True)
     torch.save(out, a.out)
     print(f"saved {a.out} from {json.dumps(out['env'])}", flush=True)
@@ -164,33 +195,56 @@ def cmd_decode(a):
         p = psnr(x, y)
         bad_imgs += bool(idx_bad or sym_bad)
         rows.append(dict(name=name, idx_bad=idx_bad, sym_bad=sym_bad, psnr_here=p, psnr_encoder_side=r["psnr"]))
-        print(f"{name}: index mismatches {idx_bad}, symbol mismatches {sym_bad}, PSNR here {p:.2f} "
-              f"(encoder side {r['psnr']:.2f})", flush=True)
+        print(
+            f"{name}: index mismatches {idx_bad}, symbol mismatches {sym_bad}, PSNR here {p:.2f} "
+            f"(encoder side {r['psnr']:.2f})",
+            flush=True,
+        )
     verdict = "BIT-EXACT" if not bad_imgs else f"MISMATCH on {bad_imgs}/{len(rows)} images"
     print(f"== {verdict}: {src['env']['gpu']} ({src['env']['host']}) -> {here['gpu']} ({here['host']})", flush=True)
     if a.json:
-        Path(a.json).write_text(json.dumps(dict(encoder=src["env"], decoder=here, verdict=verdict, images=rows), indent=1))
+        Path(a.json).write_text(
+            json.dumps(dict(encoder=src["env"], decoder=here, verdict=verdict, images=rows), indent=1)
+        )
 
 
 def cmd_speed(a):
     """One fresh pass over the 30 images, each decoded once, as CLIC times it (model load reported apart: a submission
     would ship compact bf16 weights instead of building the fp32 net from the 4.3 GB checkpoint)."""
     src = torch.load(a.streams, weights_only=False)
-    torch.cuda.synchronize(); t0 = time.time()
+    torch.cuda.synchronize()
+    t0 = time.time()
     net = load(src["q"], a.students if a.decoder == "student" else None)
-    torch.cuda.synchronize(); t_load = time.time() - t0
+    torch.cuda.synchronize()
+    t_load = time.time() - t0
     ts = []
     for name, r in src["images"].items():
-        torch.cuda.synchronize(); t0 = time.time()
+        torch.cuda.synchronize()
+        t0 = time.time()
         decompress(net, r["strings"], r["shape"], r["H"], r["W"])
-        torch.cuda.synchronize(); ts.append(time.time() - t0)
-    res = dict(env=env_info(), decoder=a.decoder, q=src["q"], tag=a.tag, load_s=t_load, first_s=ts[0],
-               mean_rest_s=float(np.mean(ts[1:])), total_s=float(sum(ts)), n=len(ts),
-               peak_gb=torch.cuda.max_memory_allocated() / 2**30, cpus=len(os.sched_getaffinity(0)),
-               torch_threads=torch.get_num_threads(), peak_rss_gb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20)
-    print(f"== {a.decoder} on {res['env']['gpu']}{' ' + a.tag if a.tag else ''}: load {t_load:.1f} s | first image "
-          f"{ts[0]:.2f} s | images 2..{len(ts)} mean {res['mean_rest_s']:.3f} s | decode total {res['total_s']:.1f} s | "
-          f"peak {res['peak_gb']:.1f} GB | {res['cpus']} CPUs, RAM peak {res['peak_rss_gb']:.1f} GB", flush=True)
+        torch.cuda.synchronize()
+        ts.append(time.time() - t0)
+    res = dict(
+        env=env_info(),
+        decoder=a.decoder,
+        q=src["q"],
+        tag=a.tag,
+        load_s=t_load,
+        first_s=ts[0],
+        mean_rest_s=float(np.mean(ts[1:])),
+        total_s=float(sum(ts)),
+        n=len(ts),
+        peak_gb=torch.cuda.max_memory_allocated() / 2**30,
+        cpus=len(os.sched_getaffinity(0)),
+        torch_threads=torch.get_num_threads(),
+        peak_rss_gb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20,
+    )
+    print(
+        f"== {a.decoder} on {res['env']['gpu']}{' ' + a.tag if a.tag else ''}: load {t_load:.1f} s | first image "
+        f"{ts[0]:.2f} s | images 2..{len(ts)} mean {res['mean_rest_s']:.3f} s | decode total {res['total_s']:.1f} s | "
+        f"peak {res['peak_gb']:.1f} GB | {res['cpus']} CPUs, RAM peak {res['peak_rss_gb']:.1f} GB",
+        flush=True,
+    )
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=1))
 
@@ -207,13 +261,18 @@ def cmd_compare(a):
         ra, rb = A["images"][n], B["images"][n]
         same_bytes = ra["strings"] == rb["strings"]
         same_rec = len(ra["idx"]) == len(rb["idx"]) and all(
-            x.shape == y.shape and (x == y).all() for x, y in zip(ra["idx"] + ra["sym"], rb["idx"] + rb["sym"]))
+            x.shape == y.shape and (x == y).all() for x, y in zip(ra["idx"] + ra["sym"], rb["idx"] + rb["sym"])
+        )
         n_bytes += same_bytes
         n_rec += same_rec
-        print(f"{n}: bitstream {'same' if same_bytes else 'DIFFERENT'}, decoded indexes/symbols "
-              f"{'same' if same_rec else 'DIFFERENT'}, PSNR {ra['psnr']:.2f} / {rb['psnr']:.2f}")
-    print(f"== {A['env']['gpu']} ({A['env']['host']}) vs {B['env']['gpu']} ({B['env']['host']}): "
-          f"bitstreams same on {n_bytes}/{len(names)}, decoded indexes/symbols same on {n_rec}/{len(names)}")
+        print(
+            f"{n}: bitstream {'same' if same_bytes else 'DIFFERENT'}, decoded indexes/symbols "
+            f"{'same' if same_rec else 'DIFFERENT'}, PSNR {ra['psnr']:.2f} / {rb['psnr']:.2f}"
+        )
+    print(
+        f"== {A['env']['gpu']} ({A['env']['host']}) vs {B['env']['gpu']} ({B['env']['host']}): "
+        f"bitstreams same on {n_bytes}/{len(names)}, decoded indexes/symbols same on {n_rec}/{len(names)}"
+    )
 
 
 def main():

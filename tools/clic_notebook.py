@@ -1,8 +1,9 @@
 """CLIC week 1-3 runners, written by tools/bundle.py next to clic27_run.py:
 
-    <out>/clic_qhat_bakeoff.ipynb  Kaggle notebook: settings, preflight checks, run, results shown inline
-    <out>/run_clic.sh              the same on a rented GPU machine (L4 etc.)
+<out>/clic_qhat_bakeoff.ipynb  Kaggle notebook: settings, preflight checks, run, results shown inline
+<out>/run_clic.sh              the same on a rented GPU machine (L4 etc.)
 """
+
 from __future__ import annotations
 
 import json
@@ -131,13 +132,24 @@ def _cell(kind, src, hidden=False):
 
 
 def write(dist: Path, launcher_src: str, commit: str):
-    cells = [_cell("markdown", INTRO.format(commit=commit)), _cell("code", CONFIG), _cell("code", PREFLIGHT),
-             _cell("markdown", "Ô dưới đây chỉ ghi file `clic27_run.py` (toàn bộ code đã đóng gói); không cần đọc."),
-             _cell("code", "%%writefile clic27_run.py\n" + launcher_src, hidden=True),
-             _cell("code", RUN), _cell("code", SHOW)]
-    nb = {"cells": cells, "nbformat": 4, "nbformat_minor": 5,
-          "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-                       "language_info": {"name": "python"}}}
+    cells = [
+        _cell("markdown", INTRO.format(commit=commit)),
+        _cell("code", CONFIG),
+        _cell("code", PREFLIGHT),
+        _cell("markdown", "Ô dưới đây chỉ ghi file `clic27_run.py` (toàn bộ code đã đóng gói); không cần đọc."),
+        _cell("code", "%%writefile clic27_run.py\n" + launcher_src, hidden=True),
+        _cell("code", RUN),
+        _cell("code", SHOW),
+    ]
+    nb = {
+        "cells": cells,
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python"},
+        },
+    }
     with open(dist / "clic_qhat_bakeoff.ipynb", "w", encoding="utf-8", newline="\n") as f:
         json.dump(nb, f, ensure_ascii=False, indent=1)
     with open(dist / "run_clic.sh", "w", encoding="utf-8", newline="\n") as f:

@@ -11,6 +11,7 @@ score many), no gradients, a constant log2(sigma) per call, and tiling for 2K im
 
 Copyright (c) 2023-2025 Orange (original code); BSD-3-Clause.
 """
+
 from __future__ import annotations
 
 import torch
@@ -27,6 +28,7 @@ class WassersteinDistortion:
     def __init__(self, dev):
         import torchvision
         from torchvision.models.vgg import VGG16_Weights
+
         vgg = torchvision.models.vgg16(weights=VGG16_Weights.IMAGENET1K_V1).features[: max(LAYERS) + 1]
         self.net = vgg.to(dev).eval()
         self.dev = dev
@@ -78,12 +80,13 @@ class WassersteinDistortion:
     def __call__(self, o, x, log2_sigmas=(3, 5), tile=512):
         """Area-weighted mean over tile x tile crops (tiles with a side < 64 are skipped), like LPIPS / DISTS."""
         from clic27.eval import metrics as M
+
         H, W = o.shape[:2]
         tot = {s: 0.0 for s in log2_sigmas}
         wsum = 0.0
         for y in range(0, H, tile):
             for xx in range(0, W, tile):
-                pa, pb = x[y:y + tile, xx:xx + tile], o[y:y + tile, xx:xx + tile]
+                pa, pb = x[y : y + tile, xx : xx + tile], o[y : y + tile, xx : xx + tile]
                 if min(pa.shape[:2]) < 64:
                     continue
                 n = pa.shape[0] * pa.shape[1]

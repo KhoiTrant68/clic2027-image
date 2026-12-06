@@ -1,4 +1,5 @@
 """PULSE stream framing shared by bake-off and the standalone decoder."""
+
 import hashlib
 from pathlib import Path
 

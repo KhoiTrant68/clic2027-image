@@ -9,6 +9,7 @@ CDF tables are module buffers. They are built from floats when the module is cre
 `update_tables()` runs, and must then be loaded from the SAME checkpoint on the encoder and the
 decoder side (never rebuilt on the decoder), so libm differences cannot change them.
 """
+
 from __future__ import annotations
 
 import math
@@ -33,7 +34,9 @@ class _Tables(nn.Module):
 
     def _set_tables(self, cdf: np.ndarray, half: np.ndarray):
         self.register_buffer("cdf", torch.from_numpy(cdf.astype(np.int64)), persistent=True)
-        self.register_buffer("sym_half", torch.from_numpy(half.astype(np.int64)), persistent=True)  # not "half": nn.Module.half()
+        self.register_buffer(
+            "sym_half", torch.from_numpy(half.astype(np.int64)), persistent=True
+        )  # not "half": nn.Module.half()
         self._inv = None
 
     def _load_from_state_dict(self, *args, **kwargs):  # tables come from the checkpoint: drop the cache
@@ -59,7 +62,7 @@ class DiscretePrior(_Tables):
         super().__init__()
         self.channels, self.half_width = channels, half
         v = torch.arange(-half, half + 1, dtype=torch.float32)
-        base = torch.cat([-(v / init_scale) ** 2 / 2, torch.tensor([-10.0])])
+        base = torch.cat([-((v / init_scale) ** 2) / 2, torch.tensor([-10.0])])
         self.logits = nn.Parameter(base.repeat(channels, 1))
         self._set_tables(np.zeros((channels, 2 * half + 3), np.int64), np.full(channels, half, np.int64))
 
@@ -101,7 +104,7 @@ class ScaleMeanHead(nn.Module):
         self.acc_frac, self.mu_frac = acc_frac, mu_frac
         s = tables.scale_table()
         # idx = #{j >= 1 : sigma(acc) >= s_j}, sigma(a) = s_0 + softplus(a)  =>  a >= log(expm1(s_j - s_0))
-        thr = np.ceil(np.log(np.expm1(s[1:] - s[0])) * 2 ** acc_frac).astype(np.int64)
+        thr = np.ceil(np.log(np.expm1(s[1:] - s[0])) * 2**acc_frac).astype(np.int64)
         self.register_buffer("thr", torch.from_numpy(thr), persistent=True)
         self.s0 = float(s[0])
 
@@ -109,7 +112,7 @@ class ScaleMeanHead(nn.Module):
         """Training path. Returns (sigma, mu); mu is floored to the MU_FRAC grid with STE."""
         a_s, a_m = acc.chunk(2, dim=1)
         sigma = self.s0 + F.softplus(a_s)
-        mu = ste(torch.floor(a_m * 2 ** self.mu_frac) / 2 ** self.mu_frac, a_m)
+        mu = ste(torch.floor(a_m * 2**self.mu_frac) / 2**self.mu_frac, a_m)
         return sigma, mu
 
     @torch.no_grad()
@@ -144,7 +147,7 @@ class GaussianConditional(_Tables):
 
     def compress(self, y: torch.Tensor, idx: torch.Tensor, mu_int: torch.Tensor, mu_frac: int) -> bytes:
         cdf, half, _ = self.np_tables()
-        mu = _np(mu_int).astype(np.float64) / 2 ** mu_frac
+        mu = _np(mu_int).astype(np.float64) / 2**mu_frac
         q = np.round(_np(y).astype(np.float64) - mu).astype(np.int64)
         return coding.encode_values(q, _np(idx), cdf, half)
 
@@ -153,7 +156,7 @@ class GaussianConditional(_Tables):
         cdf, half, inv = self.np_tables()
         q = coding.decode_values(blob, _np(idx), cdf, half, inv).reshape(tuple(idx.shape))
         y_int = q * (1 << mu_frac) + _np(mu_int)
-        return torch.from_numpy(y_int / 2 ** mu_frac).float(), torch.from_numpy(y_int)
+        return torch.from_numpy(y_int / 2**mu_frac).float(), torch.from_numpy(y_int)
 
 
 def gaussian_bits(y_tilde: torch.Tensor, sigma: torch.Tensor, mu: torch.Tensor) -> torch.Tensor:
@@ -184,8 +187,9 @@ class DitheredGaussian(_Tables):
 
     def _layout(self, idx, mu_int, mu_frac, seed):
         u16 = dither.dither_u16(int(np.prod(idx.shape)), seed)
-        t, base = dither.table_and_base(dither.centre_c17(_np(mu_int).ravel(), u16, mu_frac), _np(idx).ravel(),
-                                        self.n_offsets)
+        t, base = dither.table_and_base(
+            dither.centre_c17(_np(mu_int).ravel(), u16, mu_frac), _np(idx).ravel(), self.n_offsets
+        )
         return u16, t, base
 
     def compress(self, y_r: torch.Tensor, idx: torch.Tensor, mu_int: torch.Tensor, mu_frac: int, seed: int) -> bytes:

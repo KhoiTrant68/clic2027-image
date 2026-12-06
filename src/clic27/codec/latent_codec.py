@@ -11,6 +11,7 @@
 Everything that decides a CDF (h_s, tables, dither, centre) is integer/bit-exact; g_a, h_a, g_s are float.
 `compress` / `decompress` produce and parse a self-contained byte string per image.
 """
+
 from __future__ import annotations
 
 import math
@@ -39,26 +40,66 @@ class ResBlock(nn.Module):
 
 
 class LatentCodec(nn.Module):
-    def __init__(self, latent_ch: int = 32, N: int = 192, M: int = 128, Z: int = 96, n_rates: int = 8,
-                 y_stride: int = 2, n_offsets: int = 16, mu_frac: int = 4, gain_range=(0.25, 8.0)):
+    def __init__(
+        self,
+        latent_ch: int = 32,
+        N: int = 192,
+        M: int = 128,
+        Z: int = 96,
+        n_rates: int = 8,
+        y_stride: int = 2,
+        n_offsets: int = 16,
+        mu_frac: int = 4,
+        gain_range=(0.25, 8.0),
+    ):
         super().__init__()
         assert y_stride in (1, 2)
-        self.config = dict(latent_ch=latent_ch, N=N, M=M, Z=Z, n_rates=n_rates, y_stride=y_stride,
-                           n_offsets=n_offsets, mu_frac=mu_frac, gain_range=list(gain_range))
+        self.config = dict(
+            latent_ch=latent_ch,
+            N=N,
+            M=M,
+            Z=Z,
+            n_rates=n_rates,
+            y_stride=y_stride,
+            n_offsets=n_offsets,
+            mu_frac=mu_frac,
+            gain_range=list(gain_range),
+        )
         self.y_stride, self.mu_frac, self.n_rates = y_stride, mu_frac, n_rates
         self.multiple = 4 * y_stride  # latent H, W are padded to this
 
         down = [nn.Conv2d(N, N, 3, 2, 1)] if y_stride == 2 else []
         up = [nn.Conv2d(N, 4 * N, 3, 1, 1), nn.PixelShuffle(2)] if y_stride == 2 else []
-        self.g_a = nn.Sequential(nn.Conv2d(latent_ch, N, 3, 1, 1), ResBlock(N), ResBlock(N), *down,
-                                 ResBlock(N), ResBlock(N), nn.Conv2d(N, M, 3, 1, 1))
-        self.g_s = nn.Sequential(nn.Conv2d(M, N, 3, 1, 1), ResBlock(N), ResBlock(N), *up,
-                                 ResBlock(N), ResBlock(N), nn.Conv2d(N, latent_ch, 3, 1, 1))
-        self.h_a = nn.Sequential(nn.Conv2d(M, N, 3, 1, 1), nn.LeakyReLU(0.1), nn.Conv2d(N, N, 5, 2, 2),
-                                 nn.LeakyReLU(0.1), nn.Conv2d(N, Z, 5, 2, 2))
+        self.g_a = nn.Sequential(
+            nn.Conv2d(latent_ch, N, 3, 1, 1),
+            ResBlock(N),
+            ResBlock(N),
+            *down,
+            ResBlock(N),
+            ResBlock(N),
+            nn.Conv2d(N, M, 3, 1, 1),
+        )
+        self.g_s = nn.Sequential(
+            nn.Conv2d(M, N, 3, 1, 1),
+            ResBlock(N),
+            ResBlock(N),
+            *up,
+            ResBlock(N),
+            ResBlock(N),
+            nn.Conv2d(N, latent_ch, 3, 1, 1),
+        )
+        self.h_a = nn.Sequential(
+            nn.Conv2d(M, N, 3, 1, 1),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(N, N, 5, 2, 2),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(N, Z, 5, 2, 2),
+        )
         self.h_s = IntSequential(
-            Up2(), QConv2d(Z, N, 5, in_frac=0, out_frac=7, n_cond=n_rates),
-            Up2(), QConv2d(N, N, 5, in_frac=7, out_frac=7, n_cond=n_rates),
+            Up2(),
+            QConv2d(Z, N, 5, in_frac=0, out_frac=7, n_cond=n_rates),
+            Up2(),
+            QConv2d(N, N, 5, in_frac=7, out_frac=7, n_cond=n_rates),
             QConv2d(N, 2 * M, 3, in_frac=7, act=None, n_cond=n_rates),
         )
         self.head = ScaleMeanHead(self.h_s[-1].acc_frac, mu_frac)
@@ -91,8 +132,9 @@ class LatentCodec(nn.Module):
         y_r_hat = DitheredGaussian.quantize(y_r)
         bits_y = gaussian_bits(y_r_hat, sigma, mu)
         lat_hat = self.g_s(y_r_hat / g)[..., :h, :w]
-        return dict(lat_hat=lat_hat, bits_y=bits_y.flatten(1).sum(1), bits_z=bits_z.flatten(1).sum(1),
-                    y_r=y_r, sigma=sigma)
+        return dict(
+            lat_hat=lat_hat, bits_y=bits_y.flatten(1).sum(1), bits_z=bits_z.flatten(1).sum(1), y_r=y_r, sigma=sigma
+        )
 
     # ------------------------------------------------------------------ bitstream
     @torch.no_grad()
@@ -122,9 +164,9 @@ class LatentCodec(nn.Module):
         m = self.multiple
         H, W = (h + (-h) % m) // self.y_stride, (w + (-w) % m) // self.y_stride
         z_shape = (1, self.config["Z"], H // 4, W // 4)
-        z_int = self.z_prior.decompress(blob[pos:pos + nz], z_shape)
+        z_int = self.z_prior.decompress(blob[pos : pos + nz], z_shape)
         idx, mu_int = self._coding_params(z_int, r)
-        y_r_hat = self.y_model.decompress(blob[pos + nz:], idx, mu_int, self.mu_frac, seed).to(device)
+        y_r_hat = self.y_model.decompress(blob[pos + nz :], idx, mu_int, self.mu_frac, seed).to(device)
         rr = torch.tensor([r], device=device)
         return self.g_s(y_r_hat / self.gain(rr).to(device))[..., :h, :w]
 

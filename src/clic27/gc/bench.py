@@ -6,6 +6,7 @@
 Prints per-image entropy / synthesis time, the whole-set estimate for CLIC (30 images), peak VRAM, and writes
 bench.json next to bs.zip. The first pass is a warm-up (CUDA context, kernels) and is reported separately.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,9 +31,11 @@ def main(argv=None):
     sys.path.insert(0, str(dec / "lib"))
     import torch
     from clic27.gc import codec
+
     codec.EXACT["mode"] = a.exact
     sys.path.insert(0, str(dec))
     from decode_main import load_decoder
+
     t0 = time.perf_counter()
     model, rt = load_decoder(dec / "model.pt", a.device)
     t_load = time.perf_counter() - t0
@@ -54,19 +57,33 @@ def main(argv=None):
             if a.device.startswith("cuda"):
                 torch.cuda.synchronize()
             rows.append(dict(name=name, total=time.perf_counter() - ts, **t))
-        peak = torch.cuda.max_memory_allocated() / 2 ** 30 if a.device.startswith("cuda") else 0.0
+        peak = torch.cuda.max_memory_allocated() / 2**30 if a.device.startswith("cuda") else 0.0
         passes.append(dict(wall=time.perf_counter() - tp, peak_gib=peak, rows=rows))
-        print(f"pass {r}{' (warm-up)' if r == 0 else ''}: {passes[-1]['wall']:.2f}s for {len(rows)} images, "
-              f"peak VRAM {peak:.2f} GiB", flush=True)
+        print(
+            f"pass {r}{' (warm-up)' if r == 0 else ''}: {passes[-1]['wall']:.2f}s for {len(rows)} images, "
+            f"peak VRAM {peak:.2f} GiB",
+            flush=True,
+        )
     best = min(passes[1:] or passes, key=lambda p: p["wall"])
     n = len(best["rows"])
     ent_t = sum(r["entropy"] for r in best["rows"]) / n
     syn_t = sum(r["synthesis"] for r in best["rows"]) / n
     est30 = best["wall"] / n * 30 + t_load
-    res = dict(gpu=torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu", torch=torch.__version__,
-               images=n, load_s=t_load, per_image_s=best["wall"] / n, entropy_s=ent_t, synthesis_s=syn_t,
-               est_30_images_s=est30, peak_vram_gib=best["peak_gib"], entropy_device=ent, synth_dtype=sd,
-               exact=a.exact, passes=passes)
+    res = dict(
+        gpu=torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+        torch=torch.__version__,
+        images=n,
+        load_s=t_load,
+        per_image_s=best["wall"] / n,
+        entropy_s=ent_t,
+        synthesis_s=syn_t,
+        est_30_images_s=est30,
+        peak_vram_gib=best["peak_gib"],
+        entropy_device=ent,
+        synth_dtype=sd,
+        exact=a.exact,
+        passes=passes,
+    )
     out = Path(a.bs).with_name("bench.json")
     out.write_text(json.dumps(res, indent=2))
     print(json.dumps({k: v for k, v in res.items() if k != "passes"}, indent=2))

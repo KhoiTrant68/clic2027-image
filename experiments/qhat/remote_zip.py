@@ -8,6 +8,7 @@ block cache filled by `Range:` requests. Works with ZIP64 (zipfile handles it).
         names = z.namelist()
         png_bytes = z.read(names[0])
 """
+
 from __future__ import annotations
 
 import io
@@ -55,14 +56,14 @@ class HttpFile(io.RawIOBase):
             while len(out) < n:
                 b, off = divmod(self.pos + len(out), self.block)
                 data = self._block(b)
-                out += data[off:off + n - len(out)]
+                out += data[off : off + n - len(out)]
             out = bytes(out)
         self.pos += len(out)
         return out
 
     def readinto(self, buf):
         data = self.read(len(buf))
-        buf[:len(data)] = data
+        buf[: len(data)] = data
         return len(data)
 
     # -------------------------------------------------------------- fetching
@@ -90,7 +91,7 @@ class HttpFile(io.RawIOBase):
             except OSError:
                 if k == self.retries - 1:
                     raise
-                time.sleep(2 ** k)
+                time.sleep(2**k)
 
 
 class RemoteZip(zipfile.ZipFile):

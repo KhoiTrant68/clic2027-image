@@ -1,7 +1,8 @@
 """numpy-only tests for subtractive-dither coding (Proposition 1 in the bitstream).
 
-    pytest            # or: python tests/test_dither.py
+pytest            # or: python tests/test_dither.py
 """
+
 import math
 import sys
 from pathlib import Path
@@ -25,7 +26,7 @@ def _setup(n, seed=0):
     sidx = rng.integers(0, 40, n)
     sigma = tables.scale_table()[sidx]
     mu_int = rng.integers(-200, 200, n)
-    mu = mu_int / 2 ** MU_FRAC
+    mu = mu_int / 2**MU_FRAC
     y = rng.normal(mu, sigma)
     return y, sidx, sigma, mu_int, mu
 
@@ -55,8 +56,8 @@ def test_centre_matches_float():
     rng = np.random.default_rng(1)
     mu_int = rng.integers(-5000, 5000, 1000)
     u16 = dither.dither_u16(1000, 3)
-    c = dither.centre_c17(mu_int, u16, MU_FRAC) / 2 ** dither.C_BITS
-    assert np.array_equal(c, mu_int / 2 ** MU_FRAC + dither.u_float(u16))  # dyadic: exact in float64
+    c = dither.centre_c17(mu_int, u16, MU_FRAC) / 2**dither.C_BITS
+    assert np.array_equal(c, mu_int / 2**MU_FRAC + dither.u_float(u16))  # dyadic: exact in float64
 
 
 def test_roundtrip_and_error_is_uniform_independent():

@@ -6,6 +6,7 @@ Tiled encoding (512/448) exactly as in clic27.nn.dcae / diffusers. Skips files t
     python cache_latents.py --images data/DIV2K_train_HR [more dirs] --out latents --dtype fp16
     python cache_latents.py --download-div2k --out latents
 """
+
 from __future__ import annotations
 
 import argparse
@@ -63,8 +64,10 @@ def main():
 
     dev = device()
     if dev != "cuda" and not args.allow_cpu:
-        sys.exit("No GPU: enable the GPU accelerator (or check the weekly Kaggle GPU quota). "
-                 "CPU encoding is ~4 min per 2K image; pass --allow-cpu to run anyway.")
+        sys.exit(
+            "No GPU: enable the GPU accelerator (or check the weekly Kaggle GPU quota). "
+            "CPU encoding is ~4 min per 2K image; pass --allow-cpu to run anyway."
+        )
     dtype = torch.float16 if args.dtype == "fp16" and dev == "cuda" else torch.float32
     ae = DCAE.from_pretrained(AE_REPO, "vae", dtype=dtype).to(dev).enable_tiling()
     idx_path = args.out / "index.json"

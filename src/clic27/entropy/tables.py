@@ -7,6 +7,7 @@ Layout of a table set: cdf (n_tables, width + 1) uint32 with cdf[:, 0] = 0 and t
 symbol j of table t covers value j - half[t] for j < 2*half[t] + 1; symbol 2*half[t] + 1 is the
 escape (value outside [-half, half], sent as a varint side stream). Unused columns have zero width.
 """
+
 from __future__ import annotations
 
 import math
@@ -58,7 +59,7 @@ def gaussian_tables(scales=None, n_offsets: int = 1):
             p = _phi((v + 0.5 - o) / s) - _phi((v - 0.5 - o) / s)
             tail = _phi((-k - 0.5 - o) / s) + (1.0 - _phi((k + 0.5 - o) / s))
             f = quantize_pmf(np.append(p, max(tail, 1e-12)))
-            cdf[i * len(offs) + j, 1:f.size + 1] = np.cumsum(f)
+            cdf[i * len(offs) + j, 1 : f.size + 1] = np.cumsum(f)
     return cdf, half
 
 

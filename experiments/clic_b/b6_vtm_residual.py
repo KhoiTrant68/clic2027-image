@@ -11,11 +11,10 @@ Configs written to --out/recon/<cfg>/<name>.png:
 Steps: prepare, dcae, vtm, inventory, metrics, crops, summary   (or: all)
 Every step skips outputs that already exist, so the notebook can be re-run after a timeout.
 """
+
 from __future__ import annotations
 
 import argparse
-import csv
-import json
 import math
 import os
 import shutil
@@ -30,8 +29,13 @@ from PIL import Image
 import b_analysis as B
 
 SEL = {  # prefix -> label (labels confirmed by eye in B5)
-    "ebfd571f": "screen", "bb7344a2": "screen", "86127fbd": "screen", "2a760bf1": "screen",
-    "da52c4f6": "natural", "2684452d": "natural", "608cb09e": "natural",
+    "ebfd571f": "screen",
+    "bb7344a2": "screen",
+    "86127fbd": "screen",
+    "2a760bf1": "screen",
+    "da52c4f6": "natural",
+    "2684452d": "natural",
+    "608cb09e": "natural",
 }
 RATES = [0.075, 0.15, 0.3]
 BASE_BPP = 0.03
@@ -80,11 +84,11 @@ def read_yuv(path, W, H, fmt):
             break
     else:
         raise RuntimeError(f"{path}: size {d.size} does not match {W}x{H} {fmt}")
-    y = d[:Wp * Hp].reshape(Hp, Wp)
-    cb = d[Wp * Hp:Wp * Hp + cw * ch].reshape(ch, cw)
-    cr = d[Wp * Hp + cw * ch:].reshape(ch, cw)
+    y = d[: Wp * Hp].reshape(Hp, Wp)
+    cb = d[Wp * Hp : Wp * Hp + cw * ch].reshape(ch, cw)
+    cr = d[Wp * Hp + cw * ch :].reshape(ch, cw)
     c = (W, H) if fmt == "444" else (W // 2, H // 2)
-    return [y[:H, :W].astype(np.float64), cb[:c[1], :c[0]].astype(np.float64), cr[:c[1], :c[0]].astype(np.float64)]
+    return [y[:H, :W].astype(np.float64), cb[: c[1], : c[0]].astype(np.float64), cr[: c[1], : c[0]].astype(np.float64)]
 
 
 # ---------------------------------------------------------------- VTM
@@ -97,10 +101,33 @@ def vtm_bin(vtm_dir):
 
 
 def vtm_encode(enc, cfg, yuv, W, H, fmt, qp, bin_, rec, extra):
-    cmd = [enc, "-c", cfg, "-i", yuv, "-wdt", str(W), "-hgt", str(H), "-fr", "1", "-f", "1",
-           "--InputBitDepth=10", "--InternalBitDepth=10", "--OutputBitDepth=10",
-           f"--InputChromaFormat={fmt}", f"--ChromaFormatIDC={fmt}", "--ConformanceWindowMode=1",
-           "-q", str(qp), "-b", bin_, "-o", rec] + extra
+    cmd = [
+        enc,
+        "-c",
+        cfg,
+        "-i",
+        yuv,
+        "-wdt",
+        str(W),
+        "-hgt",
+        str(H),
+        "-fr",
+        "1",
+        "-f",
+        "1",
+        "--InputBitDepth=10",
+        "--InternalBitDepth=10",
+        "--OutputBitDepth=10",
+        f"--InputChromaFormat={fmt}",
+        f"--ChromaFormatIDC={fmt}",
+        "--ConformanceWindowMode=1",
+        "-q",
+        str(qp),
+        "-b",
+        bin_,
+        "-o",
+        rec,
+    ] + extra
     p = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if p.returncode:
         raise RuntimeError(p.stderr[-500:])
@@ -167,8 +194,18 @@ def job(kind, name, rate, data, out, vtm_dir):
         extras = SCC_FLAGS if kind == "vtmscc" else [[]]
         for extra in extras:  # fall back if this VTM build rejects an SCC option
             try:
-                enc_fn = lambda q: vtm_encode(enc, cfgf, yuv, W, H, fmt, q,  # noqa: E731
-                                              f"{td}/q{q}.bin", f"{td}/q{q}.yuv", extra)
+                enc_fn = lambda q: vtm_encode(
+                    enc,
+                    cfgf,
+                    yuv,
+                    W,
+                    H,
+                    fmt,
+                    q,  # noqa: E731
+                    f"{td}/q{q}.bin",
+                    f"{td}/q{q}.yuv",
+                    extra,
+                )
                 qp, size, n_enc = qp_search(enc_fn, target, QP0[rate])
                 break
             except RuntimeError as e:
@@ -185,8 +222,17 @@ def job(kind, name, rate, data, out, vtm_dir):
             rec = yuv10_to_rgb(*planes)
             size_total = size
     B.save(rec, dst)
-    return dict(kind=kind, name=name, rate=rate, qp=qp, bytes_coded=size, bytes_total=size_total,
-                bpp=round(size_total * 8 / (H * W), 4), n_encodes=n_enc, scc_flags=" ".join(extra))
+    return dict(
+        kind=kind,
+        name=name,
+        rate=rate,
+        qp=qp,
+        bytes_coded=size,
+        bytes_total=size_total,
+        bpp=round(size_total * 8 / (H * W), 4),
+        n_encodes=n_enc,
+        scc_flags=" ".join(extra),
+    )
 
 
 # ---------------------------------------------------------------- steps
@@ -242,38 +288,54 @@ def crops(args):
 def summary(args):
     inv = {r["name"]: r for r in B.read_csv(args.out / "inventory.csv")}
     rows = B.read_csv(args.out / "metrics.csv")
-    log = {(r["kind"].replace("res", "dcae+res"), r["name"], r["rate"]): r
-           for r in B.read_csv(args.out / "vtm_log.csv")}
+    log = {
+        (r["kind"].replace("res", "dcae+res"), r["name"], r["rate"]): r for r in B.read_csv(args.out / "vtm_log.csv")
+    }
 
     def mean(rs, k):
         v = [float(r[k]) for r in rs if r.get(k) not in (None, "")]
         return sum(v) / len(v) if v else float("nan")
 
-    L = ["# B6: VTM thật, VTM-SCC, và DC-AE + residual", "",
-         f"Base của `dcae+res` giả định tốn {BASE_BPP} bpp (danh nghĩa), residual được mã hóa bằng VTM 4:4:4 "
-         "với phần bit còn lại. Đây là **cận dưới** cho một lớp residual học được.", ""]
+    L = [
+        "# B6: VTM thật, VTM-SCC, và DC-AE + residual",
+        "",
+        f"Base của `dcae+res` giả định tốn {BASE_BPP} bpp (danh nghĩa), residual được mã hóa bằng VTM 4:4:4 "
+        "với phần bit còn lại. Đây là **cận dưới** cho một lớp residual học được.",
+        "",
+    ]
     for g in ("screen", "natural"):
-        L += [f"## {g}", "", "| rate | cfg | bpp thật | PSNR | LPIPS↓ | DISTS↓ | text PSNR | OCR CER↓ |",
-              "|---|---|---|---|---|---|---|---|"]
+        L += [
+            f"## {g}",
+            "",
+            "| rate | cfg | bpp thật | PSNR | LPIPS↓ | DISTS↓ | text PSNR | OCR CER↓ |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
         rs_g = [r for r in rows if inv[r["name"]]["label"] == g]
         dc = [r for r in rs_g if r["cfg"] == "dcae"]
-        L.append(f"| ∞ | dcae (trần) | – | {mean(dc, 'psnr'):.2f} | {mean(dc, 'lpips'):.4f} | {mean(dc, 'dists'):.4f} "
-                 f"| {mean(dc, 'text_psnr'):.2f} | {mean(dc, 'ocr_cer'):.3f} |")
+        L.append(
+            f"| ∞ | dcae (trần) | – | {mean(dc, 'psnr'):.2f} | {mean(dc, 'lpips'):.4f} | {mean(dc, 'dists'):.4f} "
+            f"| {mean(dc, 'text_psnr'):.2f} | {mean(dc, 'ocr_cer'):.3f} |"
+        )
         for rate in RATES:
             for c in ("vtm420", "vtmscc", "dcae+res"):
                 rs = [r for r in rs_g if r["cfg"] == f"{c}@{rate}"]
                 if not rs:
                     continue
                 bpp = [float(log[(c, r["name"], str(rate))]["bpp"]) for r in rs if (c, r["name"], str(rate)) in log]
-                L.append(f"| {rate} | {c} | {sum(bpp) / max(len(bpp), 1):.3f} | {mean(rs, 'psnr'):.2f} "
-                         f"| {mean(rs, 'lpips'):.4f} | {mean(rs, 'dists'):.4f} | {mean(rs, 'text_psnr'):.2f} "
-                         f"| {mean(rs, 'ocr_cer'):.3f} |")
+                L.append(
+                    f"| {rate} | {c} | {sum(bpp) / max(len(bpp), 1):.3f} | {mean(rs, 'psnr'):.2f} "
+                    f"| {mean(rs, 'lpips'):.4f} | {mean(rs, 'dists'):.4f} | {mean(rs, 'text_psnr'):.2f} "
+                    f"| {mean(rs, 'ocr_cer'):.3f} |"
+                )
         L.append("")
     L += ["## Từng ảnh (PSNR / OCR CER)", "", "| ảnh | nhãn | cfg | PSNR | CER |", "|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (inv[r["name"]]["label"], r["name"], r["cfg"])):
-        L.append(f"| {r['name'][:8]} | {inv[r['name']]['label']} | {r['cfg']} | {float(r['psnr']):.2f} "
-                 f"| {float(r['ocr_cer']):.3f} |" if r.get("ocr_cer") else
-                 f"| {r['name'][:8]} | {inv[r['name']]['label']} | {r['cfg']} | {float(r['psnr']):.2f} | – |")
+        L.append(
+            f"| {r['name'][:8]} | {inv[r['name']]['label']} | {r['cfg']} | {float(r['psnr']):.2f} "
+            f"| {float(r['ocr_cer']):.3f} |"
+            if r.get("ocr_cer")
+            else f"| {r['name'][:8]} | {inv[r['name']]['label']} | {r['cfg']} | {float(r['psnr']):.2f} | – |"
+        )
     (args.out / "summary.md").write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[:60]))
 
@@ -286,7 +348,9 @@ def main():
     ap.add_argument("--vtm", default="vtm")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     args = ap.parse_args()
-    steps = ["prepare", "dcae", "vtm", "inventory", "metrics", "crops", "summary"] if args.step == "all" else [args.step]
+    steps = (
+        ["prepare", "dcae", "vtm", "inventory", "metrics", "crops", "summary"] if args.step == "all" else [args.step]
+    )
     for s in steps:
         print(f"===== {s}")
         globals()[s](args)

@@ -1,4 +1,5 @@
 """AEIC pilot: author checkpoints, real streams, independent decoding, no color fix."""
+
 import argparse
 import hashlib
 import json
@@ -24,10 +25,12 @@ def digest(path):
 def cpu_check(root):
     """Exercise the actual entropy extension and both codec checkpoints on CPU."""
     import torch
+
     torch.set_num_threads(2)
     torch.manual_seed(0)
     sys.path.insert(0, str(root / "AEIC"))
     from src.codec.codec_practical import PixelCodec
+
     results = []
     for variant in ("SE", "ME"):
         model = PixelCodec("AEIC-" + variant).eval()
@@ -36,8 +39,7 @@ def cpu_check(root):
         codec_state = state["state_dict_codec"]
         extra = set(codec_state) - set(model.state_dict())
         # Author inference drops training-only distillation projections.
-        allowed = {f"{module}.project.{kind}" for module in ("g_a", "g_s", "h_a", "h_s")
-                   for kind in ("weight", "bias")}
+        allowed = {f"{module}.project.{kind}" for module in ("g_a", "g_s", "h_a", "h_s") for kind in ("weight", "bias")}
         if not extra <= allowed:
             raise ValueError(f"Unexpected checkpoint keys: {extra - allowed}")
         model.load_state_dict({k: v for k, v in codec_state.items() if k not in extra}, strict=True)
@@ -55,9 +57,15 @@ def cpu_check(root):
             assert len(stream) > 0
             assert all(torch.isfinite(t).all() for t in outputs[0])
             assert all(torch.equal(x, y) for x, y in zip(*outputs))
-        results.append(dict(variant=variant, weights_sha256=digest(weight),
-                            stream_bytes=len(stream), repeat_latents_equal=True,
-                            training_only_keys=sorted(extra)))
+        results.append(
+            dict(
+                variant=variant,
+                weights_sha256=digest(weight),
+                stream_bytes=len(stream),
+                repeat_latents_equal=True,
+                training_only_keys=sorted(extra),
+            )
+        )
         print(json.dumps(results[-1]), flush=True)
     (root / "cpu_preflight.json").write_text(json.dumps(results, indent=2))
 
@@ -70,17 +78,22 @@ def queue_pilot(a):
     status = a.out / "status.json"
 
     def report(state, **details):
-        status.write_text(json.dumps(dict(state=state, updated_unix=time.time(),
-                                         pid=os.getpid(), **details), indent=2))
+        status.write_text(json.dumps(dict(state=state, updated_unix=time.time(), pid=os.getpid(), **details), indent=2))
 
     deadline = time.monotonic() + 6 * 3600
     streak = {}
     try:
         report("waiting_for_memory" if a.shared_small else "waiting_for_idle_gpu", expires_unix=time.time() + 6 * 3600)
         while time.monotonic() < deadline:
-            raw = subprocess.check_output(["nvidia-smi",
-                "--query-gpu=index,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits"],
-                text=True, timeout=10)
+            raw = subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=index,memory.total,memory.used,utilization.gpu",
+                    "--format=csv,noheader,nounits",
+                ],
+                text=True,
+                timeout=10,
+            )
             selected = None
             for line in raw.strip().splitlines():
                 gpu, total, used, utilization = [int(v.strip()) for v in line.split(",")]
@@ -103,20 +116,43 @@ def queue_pilot(a):
             runs.append(out)
             for stage in ("encode", "decode"):
                 report("running", gpu=selected, variant=variant, stage=stage)
-                cmd = [sys.executable, "-u", __file__, "--stage", stage, "--root", str(a.root),
-                       "--variant", variant, "--out", str(out)]
+                cmd = [
+                    sys.executable,
+                    "-u",
+                    __file__,
+                    "--stage",
+                    stage,
+                    "--root",
+                    str(a.root),
+                    "--variant",
+                    variant,
+                    "--out",
+                    str(out),
+                ]
                 if stage == "encode":
                     cmd += ["--data", str(a.data), "--only", *a.only]
                 with (a.out / f"{variant}_{stage}.log").open("w") as log:
-                    subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                   check=True, timeout=3600)
+                    subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=3600)
         report("scoring", gpu=selected)
         home = Path.home() / "clic"
-        cmd = [str(home / "venv/bin/python"), str(a.root / "score.py"),
-               "--repo", str(home / "clic2027-image"), "--baseline", str(home / "work_merge_1013_v0"),
-               "--qhat", str(home / "inputs/qhat_v0/qhat/qhat_v0.json"),
-               "--data", str(a.data), "--out", str(a.out / "scores"),
-               "--runs", *map(str, runs), "--only", *a.only]
+        cmd = [
+            str(home / "venv/bin/python"),
+            str(a.root / "score.py"),
+            "--repo",
+            str(home / "clic2027-image"),
+            "--baseline",
+            str(home / "work_merge_1013_v0"),
+            "--qhat",
+            str(home / "inputs/qhat_v0/qhat/qhat_v0.json"),
+            "--data",
+            str(a.data),
+            "--out",
+            str(a.out / "scores"),
+            "--runs",
+            *map(str, runs),
+            "--only",
+            *a.only,
+        ]
         with (a.out / "score.log").open("w") as log:
             subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=3600)
         report("complete", gpu=selected)
@@ -155,8 +191,19 @@ def main():
         try:
             for stage in ("encode", "decode"):
                 status.write_text(json.dumps(dict(state=stage, pid=os.getpid(), updated_unix=time.time())))
-                cmd = [sys.executable, "-u", __file__, "--stage", stage, "--root", str(a.root),
-                       "--variant", a.variant, "--out", str(a.out)]
+                cmd = [
+                    sys.executable,
+                    "-u",
+                    __file__,
+                    "--stage",
+                    stage,
+                    "--root",
+                    str(a.root),
+                    "--variant",
+                    a.variant,
+                    "--out",
+                    str(a.out),
+                ]
                 if stage == "encode":
                     cmd += ["--data", str(a.data)]
                     if a.only:
@@ -184,6 +231,7 @@ def main():
     import torch.nn.functional as F
     from PIL import Image
     from torchvision.transforms.functional import to_tensor, to_pil_image
+
     torch.manual_seed(0)
     np.random.seed(0)
     torch.backends.cudnn.benchmark = False
@@ -193,17 +241,33 @@ def main():
     sys.path[:0] = [str(runtime / "src"), str(runtime)]
     from AEIC_practical import AEIC
     from my_utils.compress_utils import my_write_body, my_read_body
-    args = SimpleNamespace(codec_type="AEIC-" + a.variant, codec_path=str(weight),
-        vae_decoder_path=str(vae), lora_rank_unet=32, merge_LoRA=True,
-        compile_model=False, use_tiled_vae=True, use_tiled_unet=True,
+
+    args = SimpleNamespace(
+        codec_type="AEIC-" + a.variant,
+        codec_path=str(weight),
+        vae_decoder_path=str(vae),
+        lora_rank_unet=32,
+        merge_LoRA=True,
+        compile_model=False,
+        use_tiled_vae=True,
+        use_tiled_unet=True,
         latent_tiled_size=192 if a.variant == "SE" else 96,
-        latent_tiled_overlap=64 if a.variant == "SE" else 32, vae_decoder_tiled_size=160)
+        latent_tiled_overlap=64 if a.variant == "SE" else 32,
+        vae_decoder_tiled_size=160,
+    )
     if os.environ.get("AEIC_SHARED_SMALL") == "1":
         args.latent_tiled_size = 64
         args.latent_tiled_overlap = 16
         args.vae_decoder_tiled_size = 64
-    config = dict(vars(args), weights_sha256=digest(weight), vae_sha256=digest(vae),
-        torch=torch.__version__, color_fix=False, deterministic=True, dtype="float32")
+    config = dict(
+        vars(args),
+        weights_sha256=digest(weight),
+        vae_sha256=digest(vae),
+        torch=torch.__version__,
+        color_fix=False,
+        deterministic=True,
+        dtype="float32",
+    )
     meta = a.out / "meta.json"
     if a.stage == "encode":
         if meta.exists():
@@ -233,7 +297,7 @@ def main():
         net.codec.entropy_coder.reset()
         net.codec.entropy_coder.set_stream(strings)
         image, seconds = net.decompress(shape, yh, yw)
-        image = (image[:, :, :h, :w] * .5 + .5).float().cpu()
+        image = (image[:, :, :h, :w] * 0.5 + 0.5).float().cpu()
         if not torch.isfinite(image).all():
             raise ValueError("Nonfinite pixels")
         return to_pil_image(image[0].clamp(0, 1)), seconds, h, w
@@ -241,8 +305,7 @@ def main():
     records = []
     with torch.inference_mode():
         if a.stage == "encode":
-            files = [p for p in sorted(a.data.glob("*.png"))
-                     if not a.only or any(p.name.startswith(s) for s in a.only)]
+            files = [p for p in sorted(a.data.glob("*.png")) if not a.only or any(p.name.startswith(s) for s in a.only)]
             if not files or (a.only and len(files) != len(a.only)):
                 raise ValueError("Expected one image per prefix")
             for p in files:
@@ -260,10 +323,19 @@ def main():
                 image, dec_s, dh, dw = decode(stream)
                 assert (dh, dw) == (h, w)
                 image.save(stream.with_suffix(".png"), compress_level=0)
-                rec = dict(status="ok", name=p.stem, bytes=stream.stat().st_size,
-                    bpp=8 * stream.stat().st_size / (h * w), height=h, width=w,
-                    encode_s=enc_s, decode_s=dec_s, wall_s=time.monotonic() - t0,
-                    stream_sha256=digest(stream), pixel_sha256=hashlib.sha256(image.tobytes()).hexdigest())
+                rec = dict(
+                    status="ok",
+                    name=p.stem,
+                    bytes=stream.stat().st_size,
+                    bpp=8 * stream.stat().st_size / (h * w),
+                    height=h,
+                    width=w,
+                    encode_s=enc_s,
+                    decode_s=dec_s,
+                    wall_s=time.monotonic() - t0,
+                    stream_sha256=digest(stream),
+                    pixel_sha256=hashlib.sha256(image.tobytes()).hexdigest(),
+                )
                 stream.with_suffix(".json").write_text(json.dumps(rec, indent=2))
                 print(json.dumps(rec), flush=True)
                 torch.cuda.empty_cache()
@@ -284,9 +356,17 @@ def main():
             (a.out / "parity.json").write_text(json.dumps(records, indent=2))
             if not all(r["same_pixels"] for r in records):
                 raise RuntimeError("Independent decoding failed pixel parity")
-    (a.out / f"{a.stage}.timing.json").write_text(json.dumps(dict(load_s=load_s,
-        total_s=time.monotonic() - start, max_allocated_bytes=torch.cuda.max_memory_allocated(),
-        max_reserved_bytes=torch.cuda.max_memory_reserved()), indent=2))
+    (a.out / f"{a.stage}.timing.json").write_text(
+        json.dumps(
+            dict(
+                load_s=load_s,
+                total_s=time.monotonic() - start,
+                max_allocated_bytes=torch.cuda.max_memory_allocated(),
+                max_reserved_bytes=torch.cuda.max_memory_reserved(),
+            ),
+            indent=2,
+        )
+    )
     stop.set()
 
 

@@ -1,10 +1,12 @@
 """The mode header is transmitted and rejected on corruption/version mismatch."""
+
 import importlib.util
 from pathlib import Path
 import unittest
 
 spec = importlib.util.spec_from_file_location(
-    "pulse_codec", Path(__file__).resolve().parents[1] / "experiments/bakeoff/pulse_codec.py")
+    "pulse_codec", Path(__file__).resolve().parents[1] / "experiments/bakeoff/pulse_codec.py"
+)
 codec = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(codec)
 
