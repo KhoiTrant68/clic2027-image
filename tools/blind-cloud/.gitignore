@@ -9,3 +9,6 @@
 /deployment/
 /export.json
 /export/
+
+# wrangler build output
+/results/
