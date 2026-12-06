@@ -1,0 +1,19 @@
+== V3G: Phase 2 V3G: G0 + G1+G4+G3; base B2 rd 200000, gan 1000000, rate 100000
+   gan  step   449000 / 1000000   3.37 it/s  bpp 0.5550  running/stopped
+
+   | point | Elo 0.075 | Elo 0.15 | Elo 0.3 | mean | vs v1 final | vs Vcoder | bpp | LPIPS 0.15 |
+   |---|---:|---:|---:|---:|---:|---:|---:|---:|
+   | gan200k | 1647 | 1888 | 2113 | 1882 | +60 | -219 | 0.074/0.149/0.299 | 0.0760 |
+   decisions: {"gate200": {"mean": 1882.4032659086217, "ref": 1822.0, "need": 40.0, "passed": true}}
+
+== V3R: Phase 2 V3R: G0 + G1; base B2 rd 400000, gan 0, rate 100000
+   rd   step   400000 / 400000    4.28 it/s  bpp 0.3844  done
+   rate step   100000 / 100000    3.58 it/s  bpp 0.4669  done
+
+   | point | Elo 0.075 | Elo 0.15 | Elo 0.3 | mean | vs v1 final | vs Vcoder | bpp | LPIPS 0.15 |
+   |---|---:|---:|---:|---:|---:|---:|---:|---:|
+   | rd400k | 1684 | 1918 | 2133 | 1912 | +90 | -189 | 0.074/0.149/0.299 | 0.0608 |
+   | final | 1648 | 1898 | 2141 | 1896 | +74 | -205 | 0.074/0.149/0.299 | 0.0699 |
+   decisions: {"gan_end": "none"}
+
+Decode times in bench.log are taken while training runs on the same GPU: indicative only.

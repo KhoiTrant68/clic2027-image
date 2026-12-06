@@ -1,0 +1,112 @@
+[rd] params: model 52.6M, g_s 40.6M
+[data] train_dirs: /home/jovyan/stepd/data/patches512_div2k = 3200, /home/jovyan/stepd/data/patches512_clic2020 = 12872 (total 16072)
+[data] screen_dirs:  (total 0)
+/home/jovyan/stepd/env/lib/python3.12/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/home/jovyan/stepd/env/lib/python3.12/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+[rd] step=1 loss=18.5 bpp=1.574 psnr=11.72 it_s=185.3 mse=0.07513 lpips=0.8512 gnorm=4.777 over=1
+[rd] step=500 loss=2.666 bpp=0.4146 psnr=24.15 it_s=0.615 mse=0.006272 lpips=0.3823 gnorm=11.8 over=0.9688
+[rd] step=1000 loss=1.997 bpp=0.4237 psnr=25.52 it_s=0.5618 mse=0.004942 lpips=0.2888 gnorm=7.025 over=0.9688
+[rd] step=1500 loss=2.184 bpp=0.3543 psnr=26.84 it_s=0.5617 mse=0.003262 lpips=0.2402 gnorm=5.739 over=0.9375
+[rd] step=2000 loss=1.908 bpp=0.3738 psnr=26.65 it_s=0.5623 mse=0.003257 lpips=0.2276 gnorm=7.658 over=0.875
+[rd] step=2500 loss=1.534 bpp=0.3991 psnr=27.09 it_s=0.5616 mse=0.002926 lpips=0.2064 gnorm=6.093 over=1
+[rd] step=3000 loss=1.911 bpp=0.3773 psnr=27.53 it_s=0.5616 mse=0.003334 lpips=0.2058 gnorm=3.334 over=0.9688
+[rd] step=3500 loss=2.013 bpp=0.366 psnr=26.87 it_s=0.5619 mse=0.003363 lpips=0.2026 gnorm=5.326 over=0.9688
+[rd] step=4000 loss=2.044 bpp=0.3625 psnr=26.95 it_s=0.5612 mse=0.00313 lpips=0.1991 gnorm=4.821 over=0.9688
+[rd] step=4500 loss=2.031 bpp=0.37 psnr=27.17 it_s=0.5612 mse=0.003656 lpips=0.198 gnorm=3.534 over=0.9531
+[rd] step=5000 loss=1.549 bpp=0.3768 psnr=27.28 it_s=0.5611 mse=0.003273 lpips=0.1785 gnorm=3.672 over=0.9375
+[rd] step=5500 loss=1.797 bpp=0.3536 psnr=27.83 it_s=0.5612 mse=0.003172 lpips=0.1905 gnorm=2.28 over=0.9688
+[rd] step=6000 loss=1.879 bpp=0.3519 psnr=27.85 it_s=0.5613 mse=0.002922 lpips=0.1764 gnorm=4.993 over=0.9688
+[rd] step=6500 loss=1.341 bpp=0.3578 psnr=29.42 it_s=0.5614 mse=0.002493 lpips=0.1407 gnorm=2.931 over=0.875
+[rd] step=7000 loss=1.807 bpp=0.3582 psnr=27.68 it_s=0.5611 mse=0.003446 lpips=0.1724 gnorm=4.021 over=0.9062
+[rd] step=7500 loss=1.876 bpp=0.3727 psnr=27.76 it_s=0.5614 mse=0.002951 lpips=0.1697 gnorm=3.465 over=0.9375
+[rd] step=8000 loss=1.821 bpp=0.3597 psnr=28.81 it_s=0.5612 mse=0.002819 lpips=0.14 gnorm=3.93 over=0.9219
+[rd] step=8500 loss=1.635 bpp=0.3971 psnr=26.93 it_s=0.5615 mse=0.003235 lpips=0.1471 gnorm=5.461 over=0.9688
+[rd] step=9000 loss=1.609 bpp=0.3716 psnr=28.38 it_s=0.5612 mse=0.002674 lpips=0.1294 gnorm=3.616 over=0.9688
+[rd] step=9500 loss=1.907 bpp=0.3689 psnr=27.75 it_s=0.5611 mse=0.002741 lpips=0.1484 gnorm=3.931 over=0.9688
+[rd] step=10000 loss=1.612 bpp=0.3712 psnr=27.9 it_s=0.5614 mse=0.003014 lpips=0.1453 gnorm=3.398 over=0.9531
+[rd] step=10500 loss=1.637 bpp=0.3762 psnr=28.38 it_s=0.5612 mse=0.002328 lpips=0.1362 gnorm=2.603 over=0.9375
+[rd] step=11000 loss=1.695 bpp=0.3531 psnr=28.51 it_s=0.5611 mse=0.002589 lpips=0.1282 gnorm=3.574 over=0.9688
+[rd] step=11500 loss=1.543 bpp=0.3708 psnr=28.52 it_s=0.5613 mse=0.002308 lpips=0.1167 gnorm=2.281 over=0.9688
+[rd] step=12000 loss=1.836 bpp=0.3502 psnr=28.38 it_s=0.5619 mse=0.003031 lpips=0.1467 gnorm=1.663 over=0.9375
+[rd] step=12500 loss=1.562 bpp=0.3357 psnr=28.64 it_s=0.5612 mse=0.002324 lpips=0.1297 gnorm=2.782 over=0.9844
+[rd] step=13000 loss=1.788 bpp=0.373 psnr=27.81 it_s=0.5617 mse=0.002862 lpips=0.1363 gnorm=3.429 over=0.9062
+[rd] step=13500 loss=1.568 bpp=0.3765 psnr=28.79 it_s=0.5614 mse=0.002621 lpips=0.1258 gnorm=2.781 over=0.9375
+[rd] step=14000 loss=1.911 bpp=0.3716 psnr=28.3 it_s=0.5613 mse=0.002857 lpips=0.1316 gnorm=3.479 over=0.9844
+[rd] step=14500 loss=1.746 bpp=0.369 psnr=27.84 it_s=0.5613 mse=0.003426 lpips=0.1235 gnorm=4.093 over=0.9688
+[rd] step=15000 loss=1.671 bpp=0.3377 psnr=29.07 it_s=0.5607 mse=0.002315 lpips=0.1158 gnorm=2.8 over=0.9688
+[rd] step=15500 loss=1.272 bpp=0.3612 psnr=29.89 it_s=0.5611 mse=0.002376 lpips=0.09814 gnorm=2.628 over=0.9219
+[rd] step=16000 loss=1.375 bpp=0.4202 psnr=29.4 it_s=0.5609 mse=0.002255 lpips=0.107 gnorm=2.226 over=0.9531
+[rd] step=16500 loss=1.455 bpp=0.3753 psnr=28.43 it_s=0.5614 mse=0.002624 lpips=0.1177 gnorm=5.583 over=0.9219
+[rd] step=17000 loss=1.891 bpp=0.3601 psnr=28.33 it_s=0.5615 mse=0.002671 lpips=0.1354 gnorm=2.101 over=0.9531
+[rd] step=17500 loss=1.67 bpp=0.3777 psnr=28.71 it_s=0.5612 mse=0.002647 lpips=0.1068 gnorm=3.177 over=0.9844
+[rd] step=18000 loss=1.429 bpp=0.3608 psnr=29.36 it_s=0.5609 mse=0.001811 lpips=0.09789 gnorm=2.796 over=0.9844
+[rd] step=18500 loss=1.685 bpp=0.3998 psnr=27.96 it_s=0.562 mse=0.002612 lpips=0.1195 gnorm=2.977 over=0.9844
+[rd] step=19000 loss=1.322 bpp=0.372 psnr=28.69 it_s=0.5613 mse=0.001976 lpips=0.1049 gnorm=4.88 over=0.9844
+[rd] step=19500 loss=1.492 bpp=0.3722 psnr=28.64 it_s=0.561 mse=0.002358 lpips=0.1075 gnorm=3.818 over=0.9375
+[rd] step=20000 loss=1.489 bpp=0.3714 psnr=28.55 it_s=0.5615 mse=0.00237 lpips=0.1146 gnorm=3.143 over=0.9688
+[rd] eval step 20000: {"0": {"bpp": 0.02484153942784155, "psnr": 26.73856544494629, "lpips": 0.20967262238264084}, "1": {"bpp": 0.037924435199568916, "psnr": 27.70250670115153, "lpips": 0.17326713105042776}, "2": {"bpp": 0.05778720506640495, "psnr": 28.7448091506958, "lpips": 0.14106991266210875}, "3": {"bpp": 0.08655764667570764, "psnr": 29.69106642405192, "lpips": 0.11340074241161346}, "4": {"bpp": 0.12299084470758588, "psnr": 30.476007143656414, "lpips": 0.09478996321558952}, "5": {"bpp": 0.1644861276702493, "psnr": 30.987066586812336, "lpips": 0.08178193618853886}, "6": {"bpp": 0.2102274653875926, "psnr": 31.310359636942547, "lpips": 0.07417303944627444}, "7": {"bpp": 0.25974359142113473, "psnr": 31.513256708780926, "lpips": 0.06937346731623013}}
+[rd] step=20500 loss=1.48 bpp=0.3584 psnr=29.11 it_s=0.546 mse=0.002233 lpips=0.1014 gnorm=2.27 over=0.9062
+[rd] step=21000 loss=1.416 bpp=0.3589 psnr=29.6 it_s=0.5614 mse=0.002287 lpips=0.1057 gnorm=2.4 over=0.9688
+[rd] step=21500 loss=1.371 bpp=0.3928 psnr=28.57 it_s=0.562 mse=0.002386 lpips=0.1058 gnorm=2.674 over=0.9531
+[rd] step=22000 loss=1.5 bpp=0.405 psnr=28.5 it_s=0.5617 mse=0.002625 lpips=0.1161 gnorm=2.598 over=0.9375
+[rd] step=22500 loss=1.572 bpp=0.3883 psnr=28.94 it_s=0.5611 mse=0.002518 lpips=0.1155 gnorm=3.803 over=0.9531
+[rd] step=23000 loss=1.366 bpp=0.352 psnr=29.86 it_s=0.5615 mse=0.001909 lpips=0.111 gnorm=3.813 over=0.9688
+[rd] step=23500 loss=1.437 bpp=0.3892 psnr=28.76 it_s=0.5616 mse=0.002568 lpips=0.1013 gnorm=2.256 over=0.9531
+[rd] step=24000 loss=1.359 bpp=0.3709 psnr=29.28 it_s=0.5619 mse=0.001938 lpips=0.098 gnorm=4.151 over=0.9688
+[rd] step=24500 loss=1.436 bpp=0.3894 psnr=28.69 it_s=0.5615 mse=0.002601 lpips=0.105 gnorm=3.482 over=0.9688
+[rd] step=25000 loss=1.758 bpp=0.3844 psnr=27.69 it_s=0.5614 mse=0.002777 lpips=0.1187 gnorm=2.511 over=0.9688
+[rd] step=25500 loss=1.403 bpp=0.3547 psnr=29.18 it_s=0.5613 mse=0.002025 lpips=0.1029 gnorm=3.53 over=0.9531
+[rd] step=26000 loss=1.369 bpp=0.3567 psnr=29.59 it_s=0.5612 mse=0.001876 lpips=0.09508 gnorm=4.512 over=0.9844
+[rd] step=26500 loss=1.53 bpp=0.4033 psnr=28.23 it_s=0.5612 mse=0.003006 lpips=0.1052 gnorm=2.883 over=1
+[rd] step=27000 loss=1.729 bpp=0.3286 psnr=29.26 it_s=0.561 mse=0.00219 lpips=0.1139 gnorm=3.36 over=0.9688
+[rd] step=27500 loss=1.397 bpp=0.3868 psnr=29.3 it_s=0.5611 mse=0.002453 lpips=0.09533 gnorm=4.436 over=0.8906
+[rd] step=28000 loss=1.267 bpp=0.368 psnr=29.87 it_s=0.561 mse=0.002092 lpips=0.1021 gnorm=3.905 over=0.9062
+[rd] step=28500 loss=1.364 bpp=0.3725 psnr=29.96 it_s=0.5615 mse=0.00185 lpips=0.1007 gnorm=4.579 over=0.9688
+[rd] step=29000 loss=1.621 bpp=0.3612 psnr=29.8 it_s=0.5612 mse=0.002155 lpips=0.1063 gnorm=4.403 over=0.9375
+[rd] step=29500 loss=1.089 bpp=0.3941 psnr=29.82 it_s=0.5611 mse=0.001723 lpips=0.08617 gnorm=2.544 over=0.9531
+[rd] step=30000 loss=1.326 bpp=0.3708 psnr=29.91 it_s=0.5612 mse=0.002133 lpips=0.09587 gnorm=2.556 over=0.9688
+[rd] step=30500 loss=1.29 bpp=0.3881 psnr=29.95 it_s=0.5611 mse=0.001627 lpips=0.0912 gnorm=3.331 over=0.9844
+[rd] step=31000 loss=1.385 bpp=0.3815 psnr=28.87 it_s=0.5615 mse=0.002023 lpips=0.09868 gnorm=2.084 over=0.9844
+[rd] step=31500 loss=1.548 bpp=0.3799 psnr=29.23 it_s=0.5614 mse=0.00213 lpips=0.09473 gnorm=2.943 over=1
+[rd] step=32000 loss=1.465 bpp=0.4034 psnr=28.57 it_s=0.5615 mse=0.00237 lpips=0.0977 gnorm=3.012 over=1
+[rd] step=32500 loss=1.272 bpp=0.4149 psnr=29.19 it_s=0.5615 mse=0.002168 lpips=0.0914 gnorm=3.685 over=0.9531
+[rd] step=33000 loss=1.575 bpp=0.3852 psnr=28.97 it_s=0.5613 mse=0.002738 lpips=0.09117 gnorm=6.504 over=0.9219
+[rd] step=33500 loss=1.487 bpp=0.3943 psnr=28.51 it_s=0.5616 mse=0.002668 lpips=0.1029 gnorm=3.522 over=0.9688
+[rd] step=34000 loss=1.571 bpp=0.3908 psnr=29.22 it_s=0.5615 mse=0.002454 lpips=0.09936 gnorm=3.73 over=0.8906
+[rd] step=34500 loss=1.027 bpp=0.388 psnr=30.6 it_s=0.5609 mse=0.001742 lpips=0.07929 gnorm=3.162 over=0.875
+[rd] step=35000 loss=1.676 bpp=0.3703 psnr=28.92 it_s=0.5618 mse=0.002365 lpips=0.1029 gnorm=3.711 over=0.9844
+[rd] step=35500 loss=1.381 bpp=0.418 psnr=29.03 it_s=0.5612 mse=0.002392 lpips=0.09454 gnorm=3.017 over=0.9531
+[rd] step=36000 loss=1.543 bpp=0.427 psnr=28.22 it_s=0.5614 mse=0.002448 lpips=0.09736 gnorm=2.885 over=0.9531
+[rd] step=36500 loss=1.413 bpp=0.4182 psnr=29.16 it_s=0.5616 mse=0.002691 lpips=0.09497 gnorm=2.721 over=0.9219
+[rd] step=37000 loss=1.359 bpp=0.407 psnr=29.25 it_s=0.5612 mse=0.00227 lpips=0.09592 gnorm=3.253 over=0.9062
+[rd] step=37500 loss=1.609 bpp=0.3976 psnr=28.5 it_s=0.5612 mse=0.002732 lpips=0.09793 gnorm=3.399 over=0.9062
+[rd] step=38000 loss=1.918 bpp=0.3873 psnr=28.12 it_s=0.5613 mse=0.00273 lpips=0.1032 gnorm=4.327 over=0.9844
+[rd] step=38500 loss=1.702 bpp=0.3572 psnr=29.48 it_s=0.5614 mse=0.002114 lpips=0.1019 gnorm=6.316 over=0.9688
+[rd] step=39000 loss=1.414 bpp=0.3567 psnr=30.38 it_s=0.5612 mse=0.001735 lpips=0.08546 gnorm=2.812 over=0.9531
+[rd] step=39500 loss=1.834 bpp=0.3847 psnr=29.09 it_s=0.5615 mse=0.002314 lpips=0.1097 gnorm=2.222 over=0.9531
+[rd] step=40000 loss=1.506 bpp=0.3625 psnr=29.74 it_s=0.5612 mse=0.001974 lpips=0.1001 gnorm=4.619 over=0.9375
+[rd] eval step 40000: {"0": {"bpp": 0.024119694881236064, "psnr": 26.73725954691569, "lpips": 0.18850510567426682}, "1": {"bpp": 0.03698991953670308, "psnr": 27.765099207560223, "lpips": 0.1553094113866488}, "2": {"bpp": 0.05697984681609412, "psnr": 28.78763198852539, "lpips": 0.1258754519124826}, "3": {"bpp": 0.08703143840760251, "psnr": 29.772422472635906, "lpips": 0.1001794779052337}, "4": {"bpp": 0.12781963458631615, "psnr": 30.625134468078613, "lpips": 0.08062677582105}, "5": {"bpp": 0.17831843789794055, "psnr": 31.241697311401367, "lpips": 0.0670644932736953}, "6": {"bpp": 0.23663419796101479, "psnr": 31.749406814575195, "lpips": 0.057992892960707344}, "7": {"bpp": 0.3080924866513787, "psnr": 32.02756309509277, "lpips": 0.05187817911307017}}
+[rd] step=40500 loss=1.44 bpp=0.3713 psnr=28.48 it_s=0.5466 mse=0.002291 lpips=0.1097 gnorm=3.144 over=0.9375
+[rd] step=41000 loss=1.542 bpp=0.4292 psnr=27.99 it_s=0.5615 mse=0.002677 lpips=0.09833 gnorm=4.997 over=0.9688
+[rd] step=41500 loss=1.492 bpp=0.3901 psnr=29.06 it_s=0.5619 mse=0.002277 lpips=0.09821 gnorm=3.594 over=0.9531
+[rd] step=42000 loss=1.653 bpp=0.3857 psnr=29.01 it_s=0.5614 mse=0.002007 lpips=0.09648 gnorm=5.376 over=0.9531
+[rd] step=42500 loss=1.672 bpp=0.3912 psnr=28.53 it_s=0.5614 mse=0.002569 lpips=0.1131 gnorm=6.835 over=0.9688
+[rd] step=43000 loss=1.182 bpp=0.4215 psnr=29.94 it_s=0.5612 mse=0.001858 lpips=0.08422 gnorm=4.516 over=0.9688
+[rd] step=43500 loss=1.238 bpp=0.3856 psnr=29.04 it_s=0.5617 mse=0.002154 lpips=0.09072 gnorm=6.056 over=0.9219
+[rd] step=44000 loss=1.47 bpp=0.3447 psnr=30.19 it_s=0.562 mse=0.001728 lpips=0.09804 gnorm=4.353 over=0.9531
+[rd] step=44500 loss=1.608 bpp=0.3694 psnr=29.41 it_s=0.5606 mse=0.002377 lpips=0.1013 gnorm=3.626 over=0.9531
+[rd] step=45000 loss=1.053 bpp=0.4086 psnr=30.51 it_s=0.5611 mse=0.001713 lpips=0.07078 gnorm=5.285 over=0.9219
+[rd] step=45500 loss=1.631 bpp=0.4037 psnr=28.85 it_s=0.5618 mse=0.002335 lpips=0.08937 gnorm=1.9 over=0.9531
+[rd] step=46000 loss=1.438 bpp=0.3894 psnr=29.55 it_s=0.5616 mse=0.002227 lpips=0.08962 gnorm=1.453 over=0.9375
+[rd] step=46500 loss=1.28 bpp=0.3976 psnr=30.26 it_s=0.5611 mse=0.001932 lpips=0.07457 gnorm=1.081 over=1
+[rd] step=47000 loss=1.684 bpp=0.3975 psnr=29.02 it_s=0.5611 mse=0.002808 lpips=0.09645 gnorm=1.138 over=0.9688
+[rd] step=47500 loss=1.484 bpp=0.3796 psnr=29.42 it_s=0.5614 mse=0.002421 lpips=0.09297 gnorm=0.7007 over=0.9531
+[rd] step=48000 loss=1.655 bpp=0.3648 psnr=29.52 it_s=0.5611 mse=0.002411 lpips=0.09782 gnorm=1.749 over=0.9688
+[rd] step=48500 loss=0.9636 bpp=0.4025 psnr=30.65 it_s=0.5611 mse=0.001623 lpips=0.07012 gnorm=1.244 over=0.9062
+[rd] step=49000 loss=1.352 bpp=0.379 psnr=30 it_s=0.5611 mse=0.001807 lpips=0.08453 gnorm=1.315 over=0.9688
+[rd] step=49500 loss=1.221 bpp=0.3731 psnr=31.18 it_s=0.5613 mse=0.001828 lpips=0.07957 gnorm=0.7203 over=0.9531
+[rd] step=50000 loss=1.431 bpp=0.3447 psnr=31.48 it_s=0.5614 mse=0.001488 lpips=0.07809 gnorm=1.537 over=0.9219
+[rd] eval step 50000: {"0": {"bpp": 0.023996630007127536, "psnr": 26.930607795715332, "lpips": 0.1805408944686254}, "1": {"bpp": 0.03686841294002658, "psnr": 27.901631991068523, "lpips": 0.14783395702640215}, "2": {"bpp": 0.05676660981349035, "psnr": 28.93402640024821, "lpips": 0.11889111498991649}, "3": {"bpp": 0.08823619211318574, "psnr": 30.006170908610027, "lpips": 0.09309340020020802}, "4": {"bpp": 0.1292255916635782, "psnr": 30.91100788116455, "lpips": 0.073423537115256}, "5": {"bpp": 0.18214036448275353, "psnr": 31.634872754414875, "lpips": 0.0600882638245821}, "6": {"bpp": 0.24510739854104793, "psnr": 32.14816951751709, "lpips": 0.051421635473767914}, "7": {"bpp": 0.3203818824958253, "psnr": 32.47765572865804, "lpips": 0.045990798622369766}}
+[rd] wrote rdx/work/R6_bs64/rd/model.pt at step 50000
